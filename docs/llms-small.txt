@@ -1,0 +1,5 @@
+# MCP Builder Kit (Compact)
+> Production OpenAPI-to-MCP Compiler & Conformance Inspector (`@ritualdev-lab/mcp-builder-kit` v1.2.3).
+Canonical: https://ritualdev.in/mcp-builder/ | Docs: https://ritualdev-lab.github.io/mcp-builder-kit/
+CLI: `npx @ritualdev-lab/mcp-builder-kit init <name>` | `from-openapi <spec>` | `inspect <cmd> --ci` | `audit ./src`
+Full Reference: https://ritualdev-lab.github.io/mcp-builder-kit/llms-full.txt

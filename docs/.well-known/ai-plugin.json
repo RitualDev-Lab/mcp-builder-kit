@@ -1,0 +1,11 @@
+{
+  "schema_version": "v1",
+  "name_for_human": "MCP Builder Kit",
+  "name_for_model": "mcp_builder_kit",
+  "description_for_human": "Production scaffolding, OpenAPI-to-MCP compiler, conformance inspector, and security auditor.",
+  "description_for_model": "Scaffold TypeScript or Python MCP servers, compile OpenAPI specs, verify JSON-RPC conformance, and audit secret/injection safety.",
+  "auth": { "type": "none" },
+  "logo_url": "https://ritualdev.in/og-image.png",
+  "contact_email": "developer@ritualdev.in",
+  "legal_info_url": "https://ritualdev.in/terms/"
+}

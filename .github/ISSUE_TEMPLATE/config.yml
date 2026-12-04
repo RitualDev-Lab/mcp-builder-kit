@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: 💬 GitHub Discussions
-    url: https://github.com/RitualDev-Lab/AgentShield/discussions
-    about: Ask questions, discuss AI agent security architectures, share custom pattern recipes, and connect with the community.
+    url: https://github.com/RitualDev-Lab/mcp-builder-kit/discussions
+    about: Ask questions, discuss MCP server scaffolding, OpenAPI compilation, and security audits.
   - name: 🌐 Official Website & Documentation
-    url: https://agentshield.ritualdev.in/
-    about: Read interactive documentation, architectural guides, and benchmarks.
+    url: https://ritualdev.in/mcp-builder/
+    about: Read interactive documentation, quickstarts, and OpenAPI-to-MCP guides.
   - name: 🤖 AI Search & Context Specifications
-    url: https://agentshield.ritualdev.in/llms.txt
+    url: https://ritualdev-lab.github.io/mcp-builder-kit/llms.txt
     about: High-level llms.txt standard specification for LLMs and autonomous agents.

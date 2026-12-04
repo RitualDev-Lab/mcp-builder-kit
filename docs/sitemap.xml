@@ -1,21 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://mcp.ritualdev.in/</loc>
-    <lastmod>2026-10-14</lastmod>
+    <loc>https://ritualdev-lab.github.io/mcp-builder-kit/</loc>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://github.com/RitualDev-Lab/mcp-builder-kit/wiki</loc>
-    <lastmod>2026-10-14</lastmod>
+    <loc>https://ritualdev-lab.github.io/mcp-builder-kit/llms.txt</loc>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://github.com/RitualDev-Lab/mcp-builder-kit/discussions</loc>
-    <lastmod>2026-10-14</lastmod>
-    <changefreq>daily</changefreq>
+    <loc>https://ritualdev-lab.github.io/mcp-builder-kit/llms-full.txt</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ritualdev-lab.github.io/mcp-builder-kit/llms-small.txt</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
   </url>
 </urlset>

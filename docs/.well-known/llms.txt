@@ -1,0 +1,7 @@
+# MCP Builder Kit
+> Production Toolkit & OpenAPI Compiler for Model Context Protocol (MCP) Servers
+Canonical: https://ritualdev.in/mcp-builder/
+Docs: https://ritualdev-lab.github.io/mcp-builder-kit/
+Full: https://ritualdev-lab.github.io/mcp-builder-kit/llms-full.txt
+Compact: https://ritualdev-lab.github.io/mcp-builder-kit/llms-small.txt
+Repository: https://github.com/RitualDev-Lab/mcp-builder-kit

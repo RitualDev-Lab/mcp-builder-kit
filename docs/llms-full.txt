@@ -1,0 +1,13 @@
+# MCP Builder Kit: Complete Technical Reference
+Canonical Homepage: https://ritualdev.in/mcp-builder/
+Docs Mirror: https://ritualdev-lab.github.io/mcp-builder-kit/
+Repository: https://github.com/RitualDev-Lab/mcp-builder-kit
+npm Package: `@ritualdev-lab/mcp-builder-kit` (`v1.2.3`) | License: Apache-2.0
+
+## CLI Reference
+- `npx @ritualdev-lab/mcp-builder-kit init [name] [--lang ts|python] [--monetize dodo]`: Scaffolds TS (`@modelcontextprotocol/sdk` + Zod + tsup) or Python (`FastMCP`) MCP servers.
+- `npx @ritualdev-lab/mcp-builder-kit add-tool <name> --desc "..." --params "..."`: Adds typed tool definitions & schemas.
+- `npx @ritualdev-lab/mcp-builder-kit from-openapi <path> --lang typescript`: Compiles OpenAPI v3.0/v3.1 specs resolving recursive `$ref` definitions.
+- `npx @ritualdev-lab/mcp-builder-kit inspect "<command>" [--ci]`: Runs headless JSON-RPC 2.0 protocol conformance tests.
+- `npx @ritualdev-lab/mcp-builder-kit audit <dir>`: AST + Shannon entropy security scan powered by AgentShield rules.
+- `npx @ritualdev-lab/mcp-builder-kit package <dir>`: Generates Dockerfile, Claude Desktop, and Cursor `.cursor/mcp.json` configs.

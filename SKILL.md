@@ -1,7 +1,7 @@
 ---
 name: mcp-builder-kit
 description: Production Toolkit & Scaffolding Engine for Model Context Protocol (MCP) Servers
-version: 0.1.0
+version: 1.2.3
 author: RitualDev Lab
 license: Apache-2.0
 ---

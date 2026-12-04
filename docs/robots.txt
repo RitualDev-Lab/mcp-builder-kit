@@ -1,4 +1,23 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://mcp.ritualdev.in/sitemap.xml
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://ritualdev-lab.github.io/mcp-builder-kit/sitemap.xml
+# Canonical Product Page: https://ritualdev.in/mcp-builder/
+# LLMs-Txt: https://ritualdev-lab.github.io/mcp-builder-kit/llms.txt
+# LLMs-Full-Txt: https://ritualdev-lab.github.io/mcp-builder-kit/llms-full.txt
+# LLMs-Small-Txt: https://ritualdev-lab.github.io/mcp-builder-kit/llms-small.txt

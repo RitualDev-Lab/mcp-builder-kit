@@ -11,24 +11,30 @@
   <meta name="keywords" content="Model Context Protocol, MCP, MCP Server, MCP Toolkit, Claude Desktop, Cursor AI, Antigravity, FastMCP, OpenAPI to MCP, AgentShield, AI Agent Protocol, MCP Testing, MCP Docker, RitualDev Lab">
   <meta name="author" content="RitualDev Lab">
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-  <link rel="canonical" href="https://mcp.ritualdev.in/">
-  <link rel="alternate" type="text/plain" href="https://mcp.ritualdev.in/llms.txt" title="MCP Builder Kit Context for AI Agents">
+  <link rel="canonical" href="https://ritualdev.in/mcp-builder/">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="alternate" type="text/plain" href="llms.txt" title="MCP Builder Kit Context for AI Agents">
+  <link rel="alternate" type="text/plain" href="llms-full.txt" title="MCP Builder Kit Full LLM Reference">
+  <link rel="alternate" type="text/plain" href="llms-small.txt" title="MCP Builder Kit Compact Context">
+  <link rel="alternate" type="text/plain" href=".well-known/llms.txt" title="RFC LLM Context">
 
   <!-- Open Graph / Facebook Meta Tags -->
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://mcp.ritualdev.in/">
+  <meta property="og:url" content="https://ritualdev.in/mcp-builder/">
   <meta property="og:title" content="MCP Builder Kit — Production Toolkit for Model Context Protocol">
   <meta property="og:description" content="Scaffold typed TypeScript and Python MCP servers, compile OpenAPI specs, audit security with AgentShield, and ship to Claude Desktop, Cursor, and Antigravity in seconds.">
-  <meta property="og:image" content="https://mcp.ritualdev.in/og-image.png">
+  <meta property="og:image" content="https://ritualdev.in/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
   <meta property="og:site_name" content="MCP Builder Kit">
   <meta property="og:locale" content="en_US">
 
   <!-- Twitter Meta Tags -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:url" content="https://mcp.ritualdev.in/">
+  <meta name="twitter:url" content="https://ritualdev.in/mcp-builder/">
   <meta name="twitter:title" content="MCP Builder Kit — Production Model Context Protocol Toolchain">
   <meta name="twitter:description" content="Scaffold, inspect, audit, and package production Model Context Protocol (MCP) servers in seconds.">
-  <meta name="twitter:image" content="https://mcp.ritualdev.in/og-image.png">
+  <meta name="twitter:image" content="https://ritualdev.in/og-image.png">
   <meta name="twitter:creator" content="@RitualDevLab">
 
   <!-- JSON-LD Comprehensive Schema Graph (SEO Rich Snippets) -->
@@ -38,12 +44,14 @@
     "@graph": [
       {
         "@type": "SoftwareApplication",
-        "@id": "https://mcp.ritualdev.in/#software",
+        "@id": "https://ritualdev.in/mcp-builder/#software",
         "name": "MCP Builder Kit",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Linux, macOS, Windows",
+        "url": "https://ritualdev.in/mcp-builder/",
+        "codeRepository": "https://github.com/RitualDev-Lab/mcp-builder-kit",
         "downloadUrl": "https://www.npmjs.com/package/@ritualdev-lab/mcp-builder-kit",
-        "softwareVersion": "0.1.2",
+        "softwareVersion": "1.2.3",
         "license": "https://github.com/RitualDev-Lab/mcp-builder-kit/blob/main/LICENSE",
         "offers": {
           "@type": "Offer",
@@ -55,19 +63,54 @@
         "author": {
           "@type": "Organization",
           "name": "RitualDev Lab",
-          "url": "https://github.com/RitualDev-Lab"
+          "url": "https://ritualdev.in/",
+          "sameAs": [
+            "https://github.com/RitualDev-Lab",
+            "https://github.com/RitualDev-Lab/mcp-builder-kit",
+            "https://www.npmjs.com/package/@ritualdev-lab/mcp-builder-kit"
+          ]
         }
       },
       {
         "@type": "WebSite",
-        "@id": "https://mcp.ritualdev.in/#website",
-        "url": "https://mcp.ritualdev.in/",
-        "name": "MCP Builder Kit Portal",
-        "description": "Official documentation, interactive quickstarts, security audits, and developer guides for Model Context Protocol.",
+        "@id": "https://ritualdev-lab.github.io/mcp-builder-kit/#website",
+        "url": "https://ritualdev-lab.github.io/mcp-builder-kit/",
+        "name": "MCP Builder Kit Documentation Portal",
+        "description": "Official documentation, interactive quickstarts, security audits, and developer guides for MCP Builder Kit.",
         "publisher": {
           "@type": "Organization",
-          "name": "RitualDev Lab"
+          "name": "RitualDev Lab",
+          "url": "https://ritualdev.in/"
         }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do I convert an OpenAPI specification into an MCP server?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Run npx @ritualdev-lab/mcp-builder-kit from-openapi ./openapi.json --lang typescript (or python) to resolve recursive $ref schemas and emit typed MCP tool handlers with Zod/Pydantic validation."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does MCP Builder Kit verify protocol conformance?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Run npx @ritualdev-lab/mcp-builder-kit inspect \"node dist/index.js\" --ci to run headless JSON-RPC initialize, tools/list, and error-handling conformance checks in CI."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can generated MCP servers include built-in billing or AgentShield auditing?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Pass --monetize dodo during init to wire @ritualdev-lab/mcp-monetize billing hooks, and run npx @ritualdev-lab/mcp-builder-kit audit ./src for pre-flight AgentShield secret & injection scanning."
+            }
+          }
+        ]
       }
     ]
   }
@@ -94,7 +137,7 @@
 
   <!-- Top Announcement Bar -->
   <div class="bg-gradient-to-r from-indigo-900/60 via-purple-900/60 to-slate-900/80 border-b border-indigo-500/20 py-2 px-4 text-center text-xs font-medium text-indigo-200 flex items-center justify-center gap-2">
-    <span>🚀 <b>MCP Builder Kit v0.1.2 is Live:</b> Full OpenAPI recursive $ref support, Shannon entropy secret detection & auto-conformance testing.</span>
+    <span>🚀 <b>MCP Builder Kit v1.2.3 is Live:</b> Full OpenAPI recursive $ref support, Shannon entropy secret detection &amp; auto-conformance testing.</span>
     <a href="https://github.com/RitualDev-Lab/mcp-builder-kit/releases" class="underline hover:text-white transition-colors">Read Release Notes →</a>
   </div>
 
@@ -102,21 +145,22 @@
   <nav class="sticky top-0 z-50 glassmorphism border-b border-slate-800/80">
     <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
       <div class="flex items-center space-x-3">
-        <a href="/" class="flex items-center space-x-2.5">
+        <a href="./" class="flex items-center space-x-2.5">
           <span class="text-2xl filter drop-shadow">⚡</span>
           <span class="font-extrabold text-lg tracking-tight bg-gradient-to-r from-indigo-400 via-purple-300 to-pink-400 bg-clip-text text-transparent">MCP Builder Kit</span>
         </a>
-        <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-semibold">v0.1.2</span>
+        <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-semibold">v1.2.3</span>
       </div>
 
       <div class="hidden lg:flex items-center space-x-5 text-xs font-medium text-slate-300">
         <a href="#quickstart" class="hover:text-indigo-400 transition-colors">Quickstart</a>
         <a href="#features" class="hover:text-indigo-400 transition-colors">Features</a>
+        <a href="#faq" class="hover:text-indigo-400 transition-colors">FAQ</a>
         <a href="#enterprise" class="text-indigo-300 hover:text-indigo-400 transition-colors font-semibold">Enterprise</a>
         <span class="text-slate-700">|</span>
-        <a href="https://skillprism.ritualdev.in" target="_blank" class="hover:text-purple-400 transition-colors">SkillPrism</a>
-        <a href="https://agentshield.ritualdev.in" target="_blank" class="hover:text-emerald-400 transition-colors">AgentShield</a>
-        <a href="https://devshelf.ritualdev.in" target="_blank" class="hover:text-amber-400 transition-colors">DevShelf</a>
+        <a href="https://ritualdev.in/skillprism/" target="_blank" class="hover:text-purple-400 transition-colors">SkillPrism</a>
+        <a href="https://ritualdev.in/agentshield/" target="_blank" class="hover:text-emerald-400 transition-colors">AgentShield</a>
+        <a href="https://devshelf.ritualdev.in/" target="_blank" class="hover:text-amber-400 transition-colors">DevShelf</a>
       </div>
 
       <div class="flex items-center space-x-3">
@@ -171,7 +215,7 @@
         <img src="https://img.shields.io/npm/v/@ritualdev-lab/mcp-builder-kit?color=indigo&logo=npm&style=flat-square" alt="NPM Version">
         <img src="https://img.shields.io/badge/Protocol-MCP%20Specification-blueviolet?logo=anthropic&logoColor=white&style=flat-square" alt="Protocol">
         <img src="https://img.shields.io/badge/Security-AgentShield%20Zero--Leak-8b5cf6?logo=shield&logoColor=white&style=flat-square" alt="Security Verified">
-        <img src="https://img.shields.io/badge/Tests-27%2F27%20Passing-brightgreen?style=flat-square" alt="Tests">
+        <img src="https://img.shields.io/badge/Tests-26%2F26%20Suites%20Passing-brightgreen?style=flat-square" alt="Tests">
         <img src="https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square" alt="License">
       </div>
     </div>
@@ -580,8 +624,44 @@
     </div>
   </section>
 
-  <!-- Footer -->
-  <footer class="border-t border-slate-900 py-10 bg-slate-950 text-slate-500 text-xs">
+  <!-- FAQ & Architecture Comparison (AEO / GEO) -->
+  <section id="faq" class="py-16 border-t border-slate-800/80 bg-slate-950/80">
+    <div class="max-w-5xl mx-auto px-6 space-y-10">
+      <div>
+        <h2 class="text-2xl font-bold mb-4">MCP Builder Kit vs Manual Boilerplate</h2>
+        <div class="overflow-x-auto rounded-2xl border border-slate-800">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="bg-slate-900 text-slate-200 uppercase">
+              <tr><th class="p-3">Capability</th><th class="p-3">Manual MCP Setup</th><th class="p-3">MCP Builder Kit (v1.2.3)</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800">
+              <tr><td class="p-3 font-semibold">OpenAPI / Swagger Compilation</td><td class="p-3">Hand-write Zod/Pydantic schemas</td><td class="p-3 text-emerald-400 font-semibold"><code>from-openapi</code> recursive <code>$ref</code> compiler</td></tr>
+              <tr><td class="p-3 font-semibold">CI Conformance Gate</td><td class="p-3">Custom test scripts</td><td class="p-3 text-emerald-400 font-semibold"><code>inspect --ci</code> headless JSON-RPC verifier</td></tr>
+              <tr><td class="p-3 font-semibold">Security &amp; Secret Audit</td><td class="p-3">None by default</td><td class="p-3 text-emerald-400 font-semibold">Built-in <code>audit</code> AST + Shannon entropy scanner</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="space-y-4">
+        <h2 class="text-2xl font-bold">Frequently Asked Questions</h2>
+        <div class="p-5 rounded-2xl border border-slate-800 bg-slate-900/50">
+          <h3 class="text-sm font-bold text-white mb-1">How do I convert an OpenAPI specification into an MCP server?</h3>
+          <p class="text-xs text-slate-400">Run <code>npx @ritualdev-lab/mcp-builder-kit from-openapi ./openapi.json --lang typescript</code> (or <code>python</code>) to resolve recursive <code>$ref</code> schemas and emit typed MCP tool handlers.</p>
+        </div>
+        <div class="p-5 rounded-2xl border border-slate-800 bg-slate-900/50">
+          <h3 class="text-sm font-bold text-white mb-1">How does MCP Builder Kit verify protocol conformance?</h3>
+          <p class="text-xs text-slate-400">Run <code>npx @ritualdev-lab/mcp-builder-kit inspect "node dist/index.js" --ci</code> to verify JSON-RPC <code>initialize</code>, <code>tools/list</code>, and error handling.</p>
+        </div>
+        <div class="p-5 rounded-2xl border border-slate-800 bg-slate-900/50">
+          <h3 class="text-sm font-bold text-white mb-1">Can generated MCP servers include built-in billing or AgentShield auditing?</h3>
+          <p class="text-xs text-slate-400">Yes. Pass <code>--monetize dodo</code> during <code>init</code> for built-in monetization hooks and run <code>audit ./src</code> for pre-flight zero-leak checks.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modern Footer -->
+  <footer class="border-t border-slate-800 py-10 bg-slate-950 text-slate-500 text-xs">
     <div class="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
       <div>
         <p class="text-slate-400 font-medium">MCP Builder Kit by RitualDev Lab</p>
@@ -589,9 +669,11 @@
       </div>
       <div class="flex items-center space-x-6">
         <a href="https://github.com/RitualDev-Lab/mcp-builder-kit" class="hover:text-slate-300">GitHub</a>
+        <a href="https://ritualdev.in/mcp-builder/" class="hover:text-slate-300">Portal</a>
         <a href="https://checkout.dodopayments.com/buy/pdt_0NpjONGugY5QkrFDUaPva" class="hover:text-pink-400">Sponsor (Dodo)</a>
-        <a href="https://mcp.ritualdev.in/sitemap.xml" class="hover:text-slate-300">Sitemap</a>
-        <a href="https://mcp.ritualdev.in/robots.txt" class="hover:text-slate-300">Robots.txt</a>
+        <a href="https://ritualdev-lab.github.io/mcp-builder-kit/sitemap.xml" class="hover:text-slate-300">Sitemap</a>
+        <a href="https://ritualdev-lab.github.io/mcp-builder-kit/robots.txt" class="hover:text-slate-300">Robots.txt</a>
+        <a href="llms.txt" class="hover:text-slate-300">llms.txt</a>
       </div>
     </div>
   </footer>
