@@ -46,7 +46,13 @@ jobs:
         run: |
           echo "@ritualdev-lab:registry=https://npm.pkg.github.com" > .npmrc
           echo "//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}" >> .npmrc
-          npm publish --provenance=false
+          PKG=$(node -p "require('./package.json').name")
+          VER=$(node -p "require('./package.json').version")
+          if npm view "${PKG}@${VER}" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
+            echo "${PKG}@${VER} already published on GitHub Packages; skipping."
+          else
+            npm publish --provenance=false
+          fi
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -89,6 +95,13 @@ jobs:
           subject-path: 'dist/**'
 
       - name: Publish to npm with Sigstore Provenance
-        run: npm publish --access public --provenance
+        run: |
+          PKG=$(node -p "require('./package.json').name")
+          VER=$(node -p "require('./package.json').version")
+          if npm view "${PKG}@${VER}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "${PKG}@${VER} already published on npm; skipping."
+          else
+            npm publish --access public --provenance
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
