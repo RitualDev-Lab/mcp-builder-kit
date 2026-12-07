@@ -35,6 +35,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build Package
+        run: pnpm run build
+
       - name: Run Test Suite
         run: pnpm test
 
