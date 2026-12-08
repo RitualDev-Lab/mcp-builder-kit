@@ -38,7 +38,7 @@ pnpm dlx @ritualdev-lab/mcp-builder-kit init my-server --with-agentshield
 
 > 7-second terminal demo (see [`assets/demo.tape`](assets/demo.tape)): converts OpenAPI specs into typed Zod/Pydantic MCP servers across `stdio`, `streamable-http`, and `sse` in `< 30s`.
 
-### Hard Benchmarks: Before vs After
+## ⚖️ Comparison: Hard Benchmarks & Manual SDK Boilerplate
 
 | MCP Authoring Workflow | Manual SDK Boilerplate | With `mcp-builder-kit` | Measured Gain |
 | :--- | :---: | :---: | :---: |
@@ -151,7 +151,7 @@ Then list & boost your finished server to thousands of AI engineers on **[MCPShe
 
 ---
 
-## 💻 CLI Commands & Options
+## ⚙️ Configuration & CLI Commands & Options
 
 ```text
 Commands:
