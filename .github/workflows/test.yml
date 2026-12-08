@@ -9,7 +9,7 @@ on:
 permissions: read-all
 
 jobs:
-  test:
+  test-matrix:
     name: Test (Node ${{ matrix.node }} on ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     permissions:
@@ -64,3 +64,18 @@ jobs:
         run: |
           node dist/cli.js --version
           node dist/cli.js --help
+
+  test:
+    name: test
+    needs: test-matrix
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Verify Test Matrix Result
+        run: |
+          if [ "${{ needs.test-matrix.result }}" != "success" ]; then
+            echo "Matrix test failed with status: ${{ needs.test-matrix.result }}"
+            exit 1
+          fi
