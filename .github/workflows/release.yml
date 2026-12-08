@@ -38,7 +38,11 @@ jobs:
       - name: Build Package
         run: |
           pnpm run build
-          mkdir -p sbom
+          mkdir -p sbom /tmp/mbk-release-tarballs /tmp/mbk-release-verify
+          pnpm pack --pack-destination /tmp/mbk-release-tarballs
+          npm install --prefix /tmp/mbk-release-verify /tmp/mbk-release-tarballs/*.tgz --ignore-scripts --no-audit --no-fund
+          /tmp/mbk-release-verify/node_modules/.bin/mcp-builder-kit --help >/dev/null
+          node --input-type=module -e 'import("/tmp/mbk-release-verify/node_modules/@ritualdev-lab/mcp-builder-kit/dist/index.js").then((m) => { if (!m) throw new Error("Empty export"); })'
 
       - name: Run Test Suite
         run: pnpm test
@@ -71,7 +75,11 @@ jobs:
       - name: Build Package
         run: |
           pnpm run build
-          mkdir -p sbom
+          mkdir -p sbom /tmp/mbk-release-tarballs /tmp/mbk-release-verify
+          pnpm pack --pack-destination /tmp/mbk-release-tarballs
+          npm install --prefix /tmp/mbk-release-verify /tmp/mbk-release-tarballs/*.tgz --ignore-scripts --no-audit --no-fund
+          /tmp/mbk-release-verify/node_modules/.bin/mcp-builder-kit --help >/dev/null
+          node --input-type=module -e 'import("/tmp/mbk-release-verify/node_modules/@ritualdev-lab/mcp-builder-kit/dist/index.js").then((m) => { if (!m) throw new Error("Empty export"); })'
 
       - name: Generate SLSA Build Provenance Attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
