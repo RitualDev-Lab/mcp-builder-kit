@@ -27,6 +27,26 @@
 npx -y @ritualdev-lab/mcp-builder-kit from-openapi ./openapi.json --lang typescript
 ```
 
+```bash
+# Or run via pnpm dlx with built-in AgentShield protection:
+pnpm dlx @ritualdev-lab/mcp-builder-kit init my-server --with-agentshield
+```
+
+<p align="center">
+  <img src="assets/demo.gif" alt="mcp-builder-kit Live Terminal Demo" width="820" />
+</p>
+
+> 7-second terminal demo (see [`assets/demo.tape`](assets/demo.tape)): converts OpenAPI specs into typed Zod/Pydantic MCP servers across `stdio`, `streamable-http`, and `sse` in `< 30s`.
+
+### Hard Benchmarks: Before vs After
+
+| MCP Authoring Workflow | Manual SDK Boilerplate | With `mcp-builder-kit` | Measured Gain |
+| :--- | :---: | :---: | :---: |
+| **OpenAPI -> Typed MCP Tools** | Manual schema & route wiring | **1-command `from-openapi` (Zod / Pydantic v2)** | **Seconds instead of days** |
+| **Transport & Security Guardrails** | Hand-rolled HTTP + unredacted stdout | **Pre-wired `stdio`/`streamable-http` + `--with-agentshield`** | **Built-in secret redaction** |
+| **Protocol Conformance Testing** | Custom test harness required | **Headless `inspect --ci` gate out-of-the-box** | **Zero-config CI verification** |
+
+
 ```mermaid
 flowchart LR
     Spec["OpenAPI 3.0 / 3.1 Spec"] -->|"from-openapi"| Gen["Zod / Pydantic Tool Generator"]
