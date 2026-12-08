@@ -1,6 +1,6 @@
 {
   "name": "@ritualdev-lab/mcp-builder-kit",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "MCP server scaffolding & OpenAPI-to-MCP CLI generating typed TypeScript & Python FastMCP servers.",
   "type": "module",
   "bin": {
