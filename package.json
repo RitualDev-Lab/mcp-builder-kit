@@ -1,7 +1,7 @@
 {
   "name": "@ritualdev-lab/mcp-builder-kit",
   "version": "1.2.4",
-  "description": "Production Toolkit & Scaffolding Engine for Model Context Protocol (MCP) Servers",
+  "description": "MCP server scaffolding & OpenAPI-to-MCP CLI generating typed TypeScript & Python FastMCP servers.",
   "type": "module",
   "bin": {
     "mcp-builder-kit": "dist/cli.js",
@@ -39,12 +39,17 @@
     "mcp",
     "model-context-protocol",
     "mcp-server",
+    "fastmcp",
+    "openapi",
+    "openapi-to-mcp",
+    "zod",
+    "pydantic",
+    "streamable-http",
     "ai-agent",
     "claude-desktop",
     "antigravity",
     "cursor",
     "stdio",
-    "sse",
     "scaffolding",
     "toolkit"
   ],
