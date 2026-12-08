@@ -25,7 +25,7 @@ function getPackageVersion(): string {
   } catch {
     // fallback
   }
-  return "1.2.4";
+  return "1.2.5";
 }
 
 function printHelp(): void {
