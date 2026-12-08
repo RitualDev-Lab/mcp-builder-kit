@@ -12,7 +12,7 @@ on:
 permissions: read-all
 
 jobs:
-  analyze:
+  analyze-matrix:
     name: CodeQL Static Application Security Testing (SAST)
     runs-on: ubuntu-latest
     permissions:
@@ -40,3 +40,18 @@ jobs:
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:${{ matrix.language }}"
+
+  analyze:
+    name: analyze
+    needs: analyze-matrix
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Verify CodeQL Matrix Result
+        run: |
+          if [ "${{ needs.analyze-matrix.result }}" != "success" ]; then
+            echo "CodeQL analysis failed with status: ${{ needs.analyze-matrix.result }}"
+            exit 1
+          fi
