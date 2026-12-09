@@ -22,14 +22,14 @@
   <a href="https://ritualdev.in/donate"><b>💜 Sponsor</b></a>
 </p>
 
-```bash
-# 1-command OpenAPI-to-MCP conversion (no manual boilerplate)
-npx -y @ritualdev-lab/mcp-builder-kit from-openapi ./openapi.json --lang typescript
-```
+- **Supported Runtimes & Platforms:** Node.js `>= 20.0.0` (TypeScript CLI & generated servers) and Python `>= 3.10` (`FastMCP` / Pydantic v2) on Linux, macOS, and Windows.
+- **Zero-Install vs Global:** Run once with `npx -y @ritualdev-lab/mcp-builder-kit ...` / `pnpm dlx @ritualdev-lab/mcp-builder-kit ...`, or install globally (`npm install -g @ritualdev-lab/mcp-builder-kit`).
 
 ```bash
-# Or run via pnpm dlx with built-in AgentShield protection:
-pnpm dlx @ritualdev-lab/mcp-builder-kit init my-server --with-agentshield
+# 1-command OpenAPI-to-MCP conversion + minimal generated mcp.json config
+npx -y @ritualdev-lab/mcp-builder-kit from-openapi ./openapi.json --lang typescript
+# Expected output:
+# ✓ Parsed OpenAPI spec -> generated src/server.ts, Zod schemas & mcp.json
 ```
 
 <p align="center">
@@ -51,7 +51,7 @@ pnpm dlx @ritualdev-lab/mcp-builder-kit init my-server --with-agentshield
 flowchart LR
     Spec["OpenAPI 3.0 / 3.1 Spec"] -->|"from-openapi"| Gen["Zod / Pydantic Tool Generator"]
     Gen --> Transport["stdio + Streamable HTTP + SSE"]
-    Transport --> Guard["--with-agentshield Zero-Leak Wrapper"]
+    Transport --> Guard["--with-agentshield Secret-Redaction Wrapper"]
     Guard --> CI["Headless inspect --ci Gate"]
 ```
 
