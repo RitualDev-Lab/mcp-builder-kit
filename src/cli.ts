@@ -1,8 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { stdin as input, stdout as output } from "node:process";
 import * as readline from "node:readline/promises";
-import { fileURLToPath } from "node:url";
 import { McpCodeGenerator } from "./generator.js";
 import { OpenApiToMcpConverter } from "./openapi.js";
 import { McpProjectScaffolder } from "./scaffolder.js";
@@ -14,19 +13,7 @@ import type {
   ToolDefinition,
   ToolParameter,
 } from "./types.js";
-
-function getPackageVersion(): string {
-  try {
-    const pkgPath = resolve(dirname(fileURLToPath(import.meta.url)), "../package.json");
-    if (existsSync(pkgPath)) {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
-      if (pkg.version) return pkg.version;
-    }
-  } catch {
-    // fallback
-  }
-  return "1.2.5";
-}
+import { getPackageVersion } from "./version.js";
 
 function printHelp(): void {
   console.log(`
@@ -49,7 +36,8 @@ Commands:
   inspect "<server-command>" [--ci]
   deploy [--target cloudflare-workers|cloud-run|docker|aws-lambda|flyio|railway]
   ui [--port 4100]
-  benchmark [--iterations 25]
+  demo [--markdown] [--iterations 25]
+  benchmark [--sample] [--markdown] [--iterations 25]
   audit [target-dir]
   package [target-dir] [options]
   packs [list|install] [pack-id] [options]
@@ -72,6 +60,8 @@ Commands:
   inspect <command>        Connects headless inspector to verify MCP JSON-RPC protocol conformance (--ci)
   deploy                   Generates serverless / container deployment (Cloudflare, Cloud Run, Docker, Lambda, Fly, Railway)
   ui                       Launches lightweight local Visual Inspector Web UI & live testing studio
+  demo                     Runs zero-config OpenAPI-to-MCP sample benchmark with next-step guide
+  benchmark                Runs OpenAPI conversion & tool generation performance benchmark
   audit [dir]              Runs AgentShield Zero-Leak security audit on MCP server source code
   package [dir]            Generates Dockerfile, client configs (Claude/Cursor) & registry manifest
   packs [list|install]     Browse or install enterprise connector packs (Postgres, K8s, Stripe)
@@ -112,6 +102,11 @@ Options for 'from-openapi', 'from-graphql', 'from-proto':
   --lang, -l               Output language: 'typescript' (default) or 'python'
   --mock                   Run instant Mock Sandbox Fixture tests on converted tools
   --publish-devshelf       Generate DevShelf catalog entry & prefilled GitHub submission PR link
+
+Options for 'benchmark' / 'demo':
+  --sample                 Run against built-in synthetic OpenAPI 3.0 sample spec
+  --markdown, --md         Output shareable Markdown benchmark summary
+  --iterations, -i         Number of benchmark iterations (default: 25)
 
 Examples:
   npx @ritualdev-lab/mcp-builder-kit init my-sqlite-server
@@ -1077,9 +1072,12 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
     return;
   }
 
-  // 14. mcp-builder benchmark
-  if (command === "benchmark") {
+  // 14. mcp-builder benchmark / demo
+  if (command === "benchmark" || command === "demo") {
     let iterations = 25;
+    const isSample = command === "demo" || args.includes("--sample");
+    const isMarkdown = args.includes("--markdown") || args.includes("--md");
+
     for (let i = 1; i < args.length; i++) {
       if ((args[i] === "--iterations" || args[i] === "-i") && args[i + 1]) {
         const iter = Number.parseInt(args[i + 1], 10);
@@ -1088,11 +1086,21 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
       }
     }
 
-    console.log(
-      `\n⚡ [mcp-builder-kit] Running OpenAPI conversion & scaffolding benchmark (${iterations} iterations)...`,
-    );
     const { McpBenchmarkEngine } = await import("./benchmark.js");
     const metrics = McpBenchmarkEngine.runBenchmark(iterations);
+    const version = getPackageVersion();
+
+    if (isMarkdown) {
+      console.log(McpBenchmarkEngine.formatMarkdownSummary(metrics, version));
+      return;
+    }
+
+    const modeLabel = isSample
+      ? "zero-config OpenAPI 3.0 sample demo & benchmark"
+      : "OpenAPI conversion & scaffolding benchmark";
+    console.log(
+      `\n⚡ [mcp-builder-kit v${version}] Running ${modeLabel} (${iterations} iterations)...`,
+    );
 
     console.log("┌──────────────────────────────────────────────────────────────┐");
     console.log("│ 📊 Performance Benchmark Metrics:                            │");
@@ -1113,10 +1121,14 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
 
     if (metrics.passed) {
       console.log("🎉 Benchmark passed within performance SLO targets (<50ms conversion).\n");
-      return;
+    } else {
+      console.warn("⚠️ Warning: Benchmark exceeded execution budget target.\n");
     }
 
-    console.warn("⚠️ Warning: Benchmark exceeded execution budget target.\n");
+    console.log("👉 Next step: Scaffold your MCP server:");
+    console.log("   npx -y @ritualdev-lab/mcp-builder-kit init my-server\n");
+    console.log("📋 Shareable Markdown summary:");
+    console.log("   npx -y @ritualdev-lab/mcp-builder-kit benchmark --sample --markdown\n");
     return;
   }
 

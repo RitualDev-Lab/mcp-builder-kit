@@ -32,6 +32,7 @@
     "test": "tsx --test",
     "benchmark": "tsx src/cli.ts benchmark",
     "prepublishOnly": "npm run build && npm test && npm pack --dry-run",
+    "verify:pack": "npm run build && npm test && npm pack --dry-run",
     "lint": "biome lint .",
     "format": "biome format --write ."
   },

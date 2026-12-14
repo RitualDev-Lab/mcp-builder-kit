@@ -42,8 +42,13 @@ describe("Phase 5: 1-Click Packaging, Dockerization & Directory Publishing Suite
     assert.ok(claudeContent.mcpServers["weather-mcp"].env.OPENWEATHER_API_KEY);
 
     // Verify MCP registry manifest
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as {
+      version: string;
+    };
     const manifestContent = JSON.parse(readFileSync(join(tmpPkgDir, "mcp.json"), "utf8"));
     assert.strictEqual(manifestContent.name, "weather-mcp");
+    assert.strictEqual(manifestContent.version, pkg.version);
+    assert.notStrictEqual(manifestContent.version, "0.1.0");
     assert.strictEqual(manifestContent.publisher, "RitualDev-Lab");
   });
 

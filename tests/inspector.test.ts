@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { describe, after } from "node:test";
 import { McpServerInspector } from "../src/inspector.js";
@@ -14,6 +14,7 @@ describe("Phase 3: Headless Mock Inspector & Protocol Conformance Suite", () => 
   // Create a minimal mock MCP server script over stdio
   const mockServerScript = join(tmpDir, "mock-mcp-server.js");
   const serverCode = `
+import { writeFileSync } from "node:fs";
 import readline from "node:readline";
 
 const rl = readline.createInterface({
@@ -29,6 +30,13 @@ rl.on("line", (line) => {
     const { id, method, params } = req;
 
     if (method === "initialize") {
+      if (params?.clientInfo && process.env.CLIENT_INFO_OUT) {
+        writeFileSync(
+          process.env.CLIENT_INFO_OUT,
+          JSON.stringify(params.clientInfo),
+          "utf8",
+        );
+      }
       process.stdout.write(JSON.stringify({
         jsonrpc: "2.0",
         id,
@@ -134,5 +142,28 @@ rl.on("line", (line) => {
 
     const negTest = report.conformanceChecks.find((c) => c.name.includes("Negative Test"));
     assert.ok(negTest?.passed, "Negative Test check should pass");
+  });
+
+  test("reports dynamic package.json version in initialize clientInfo", async () => {
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as {
+      version: string;
+    };
+    const clientInfoOut = join(tmpDir, "client-info.json");
+    const inspector = new McpServerInspector({
+      command: "node",
+      args: [mockServerScript],
+      env: { CLIENT_INFO_OUT: clientInfoOut },
+      timeoutMs: 3000,
+    });
+
+    await inspector.inspect();
+
+    const captured = JSON.parse(readFileSync(clientInfoOut, "utf8")) as {
+      name: string;
+      version: string;
+    };
+    assert.strictEqual(captured.name, "mcp-builder-kit-inspector");
+    assert.strictEqual(captured.version, pkg.version);
+    assert.notStrictEqual(captured.version, "0.1.0");
   });
 });

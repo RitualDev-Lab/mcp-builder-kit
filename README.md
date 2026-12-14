@@ -23,9 +23,13 @@
 </p>
 
 - **Supported Runtimes & Platforms:** Node.js `>= 20.0.0` (TypeScript CLI & generated servers) and Python `>= 3.10` (`FastMCP` / Pydantic v2) on Linux, macOS, and Windows.
-- **Zero-Install vs Global:** Run once with `npx -y @ritualdev-lab/mcp-builder-kit ...` / `pnpm dlx @ritualdev-lab/mcp-builder-kit ...`, or install globally (`npm install -g @ritualdev-lab/mcp-builder-kit`).
+- **Install & Run:** Zero-install via `npx -y @ritualdev-lab/mcp-builder-kit <command>` / `pnpm dlx @ritualdev-lab/mcp-builder-kit <command>`, or install globally (`npm install -g @ritualdev-lab/mcp-builder-kit`).
 
 ```bash
+# Try the zero-config 5-second demo & shareable Markdown benchmark
+npx -y @ritualdev-lab/mcp-builder-kit demo
+npx -y @ritualdev-lab/mcp-builder-kit benchmark --sample --markdown
+
 # 1-command OpenAPI-to-MCP conversion + minimal generated mcp.json config
 npx -y @ritualdev-lab/mcp-builder-kit from-openapi ./openapi.json --lang typescript
 # Expected output:
@@ -161,6 +165,8 @@ Commands:
   inspect <command>        Connects headless inspector to verify MCP JSON-RPC protocol conformance (--ci)
   deploy                   Generates serverless Cloudflare Workers or Cloud Run container deployment
   ui                       Launches lightweight local Visual Inspector Web UI & live testing studio
+  demo                     Runs zero-config OpenAPI-to-MCP sample benchmark with next-step guide
+  benchmark                Runs OpenAPI conversion benchmark (--sample, --markdown, --iterations)
   audit [dir]              Runs AgentShield Zero-Leak security audit on MCP server source code
   package [dir]            Generates Dockerfile, client configs (Claude/Cursor) & registry manifest
   packs [list|install]     Browse or install enterprise connector packs (Postgres, K8s, Stripe)

@@ -6,6 +6,7 @@ import type {
   McpJsonRpcRequest,
   McpJsonRpcResponse,
 } from "./types.js";
+import { getPackageVersion } from "./version.js";
 
 export interface McpInspectorOptions {
   command: string;
@@ -146,7 +147,7 @@ export class McpServerInspector {
         const initRes = await this.sendRequest("initialize", {
           protocolVersion: "2024-11-05",
           capabilities: {},
-          clientInfo: { name: "mcp-builder-kit-inspector", version: "0.1.0" },
+          clientInfo: { name: "mcp-builder-kit-inspector", version: getPackageVersion() },
         });
 
         if (initRes.error) {

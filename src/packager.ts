@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { AgentShieldMcpAuditor } from "./security.js";
 import type { McpPackageOptions, McpPackageResult, McpSecurityAuditReport } from "./types.js";
+import { getPackageVersion } from "./version.js";
 
 /**
  * 1-Click Multi-Target Packager & Dockerizer for Model Context Protocol servers
@@ -64,7 +65,7 @@ export class McpServerPackager {
     const registryManifest = {
       $schema: "https://modelcontextprotocol.io/schemas/registry/v1/manifest.json",
       name: serverName,
-      version: "0.1.0",
+      version: getPackageVersion(),
       description: "Automated MCP Server packaged with mcp-builder-kit",
       publisher: "RitualDev-Lab",
       repository: `https://github.com/RitualDev-Lab/${serverName}`,
