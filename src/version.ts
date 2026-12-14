@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FALLBACK_VERSION = "1.2.5";
+const FALLBACK_VERSION = "1.2.6";
 
 /**
  * Resolves the package version dynamically from package.json.
