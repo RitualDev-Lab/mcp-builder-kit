@@ -1,6 +1,7 @@
 import { McpCodeGenerator } from "./generator.js";
 import { OpenApiToMcpConverter } from "./openapi.js";
 import type { ToolDefinition } from "./types.js";
+import { getPackageVersion } from "./version.js";
 
 export interface McpBenchmarkMetrics {
   iterations: number;
@@ -145,5 +146,31 @@ export const McpBenchmarkEngine = {
       throughputEndpointsPerSec,
       passed: avgConversionMs < 50 && avgToolGenMs < 2,
     };
+  },
+
+  /**
+   * Formats benchmark results as a shareable Markdown summary with next-step CTA
+   */
+  formatMarkdownSummary(metrics: McpBenchmarkMetrics, version = getPackageVersion()): string {
+    const status = metrics.passed ? "✅ Passed (<50ms SLO)" : "⚠️ Exceeded SLO";
+    return [
+      `## ⚡ mcp-builder-kit Benchmark Summary (v${version})`,
+      "",
+      "| Metric | Value |",
+      "| :--- | :--- |",
+      `| Iterations | ${metrics.iterations} |`,
+      `| OpenAPI Endpoints Converted | ${metrics.openApiEndpointsConverted} |`,
+      `| Total Time | ${metrics.totalTimeMs}ms |`,
+      `| Avg Conversion Latency | ${metrics.avgConversionMs.toFixed(2)}ms |`,
+      `| Avg Tool Gen Latency | ${metrics.avgToolGenMs.toFixed(3)}ms |`,
+      `| Conversion Throughput | ${metrics.throughputEndpointsPerSec} endpoints/s |`,
+      `| Performance SLO | ${status} |`,
+      "",
+      "**Next step:** Scaffold your own MCP server in seconds:",
+      "",
+      "```bash",
+      "npx -y @ritualdev-lab/mcp-builder-kit init my-server",
+      "```",
+    ].join("\n");
   },
 };
