@@ -12,6 +12,10 @@ export interface McpScaffoldOptions {
   author?: string;
   includeAgentShield?: boolean;
   monetize?: McpMonetizeProvider;
+  withMonetize?: boolean;
+  withDevPulse?: boolean;
+  customTools?: ToolDefinition[];
+  baseUrl?: string;
   tools?: string[];
   force?: boolean;
 }
@@ -126,6 +130,17 @@ export interface McpDiscoveredResource {
   description?: string;
 }
 
+export interface FuzzToolResult {
+  toolName: string;
+  validCasePassed: boolean;
+  boundaryCaseHandled: boolean;
+  latencyMs: number;
+  validPayload: Record<string, unknown>;
+  boundaryPayload: Record<string, unknown>;
+  validOutputPreview?: string;
+  error?: string;
+}
+
 export interface McpInspectionReport {
   serverCommand: string;
   protocolVersion: string;
@@ -145,6 +160,7 @@ export interface McpInspectionReport {
     passed: boolean;
     details?: string;
   }[];
+  fuzzResults?: FuzzToolResult[];
   latencyMs: number;
 }
 
@@ -178,6 +194,21 @@ export interface McpSecurityAuditReport {
     medium: number;
     low: number;
   };
+}
+
+export interface McpAppliedFix {
+  file: string;
+  findingId?: string;
+  action: string;
+}
+
+export interface McpAuditFixResult {
+  targetDir: string;
+  dryRun: boolean;
+  filesModified: string[];
+  fixesApplied: McpAppliedFix[];
+  beforeReport: McpSecurityAuditReport;
+  afterReport: McpSecurityAuditReport;
 }
 
 export interface McpPackageOptions {

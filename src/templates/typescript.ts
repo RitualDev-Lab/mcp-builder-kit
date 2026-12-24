@@ -7,7 +7,11 @@ export function generateTypeScriptTemplate(options: McpScaffoldOptions): Generat
   const author = options.author || "RitualDev Lab";
   const transport = options.transport || "stdio";
   const includeAgentShield = Boolean(options.includeAgentShield);
-  const monetize = options.monetize;
+  const useSdkMonetize = Boolean(options.withMonetize);
+  const monetize = options.monetize ?? (useSdkMonetize ? "dodo" : undefined);
+  const useDevPulse = Boolean(options.withDevPulse);
+  const customTools = options.customTools || [];
+  const hasCustomTools = customTools.length > 0;
   const usesStreamableHttp = transport === "streamable-http" || transport === "both";
 
   const dependencies: Record<string, string> = {
@@ -15,7 +19,13 @@ export function generateTypeScriptTemplate(options: McpScaffoldOptions): Generat
     zod: "^3.24.2",
   };
   if (includeAgentShield) {
-    dependencies["@ritualdev-lab/agentshield"] = "^0.2.2";
+    dependencies["@ritualdev-lab/agentshield"] = "^0.3.1";
+  }
+  if (useSdkMonetize) {
+    dependencies["@ritualdev-lab/mcp-monetize"] = "^0.1.6";
+  }
+  if (useDevPulse) {
+    dependencies["@ritualdev-lab/devpulse-js"] = "^1.0.3";
   }
 
   const packageJson = {
@@ -106,6 +116,12 @@ export default defineConfig({
     : "";
   const monetizeImport = monetize
     ? 'import { verifyHttpMonetization, withMonetizePaywall } from "./monetize-middleware.js";\n'
+    : "";
+  const devPulseImport = useDevPulse
+    ? 'import { withDevPulseTelemetry } from "./devpulse-middleware.js";\n'
+    : "";
+  const customToolsImport = hasCustomTools
+    ? 'import { OPENAPI_TOOLS, executeOpenApiTool } from "./tools.js";\n'
     : "";
   const streamableHttpImport = usesStreamableHttp
     ? 'import { createServer, type IncomingMessage, type ServerResponse } from "node:http";\nimport { randomUUID } from "node:crypto";\n'
@@ -247,7 +263,58 @@ export interface PaidToolResponse {
 
 export function withMonetizePaywall<TReq extends { params?: { _meta?: { licenseKey?: string } } }>(
   handler: (request: TReq) => Promise<PaidToolResponse>,
-): (request: TReq) => Promise<PaidToolResponse> {
+): (request: TReq) => Promise<PaidToolResponse> {${
+    useSdkMonetize
+      ? `
+  let sdkWrappedPromise: Promise<((args: Record<string, any>, extra?: any) => Promise<any>) | null> | null = null;
+  const loadSdkGate = (): Promise<((args: Record<string, any>, extra?: any) => Promise<any>) | null> => {
+    if (!sdkWrappedPromise) {
+      sdkWrappedPromise = import("@ritualdev-lab/mcp-monetize")
+        .then((mod) => {
+          const cfg = getMonetizeConfig();
+          return mod.withMcpMonetization(
+            async (_args: Record<string, any>, extra?: any) => extra.__runHandler(),
+            {
+              checkoutUrl: cfg.checkoutUrl,
+              freeTierCalls: cfg.freeQuota,
+              allowClientSuppliedUserId: false,
+            },
+          );
+        })
+        .catch(() => null);
+    }
+    return sdkWrappedPromise;
+  };
+  return async (request: TReq) => {
+    const licenseKey = request?.params?._meta?.licenseKey || process.env.MCP_ACTIVE_LICENSE_KEY;
+    const decision = evaluateMonetization(licenseKey);
+    if (!decision.allowed) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              error: "PAYMENT_REQUIRED",
+              statusCode: 402,
+              provider: decision.provider,
+              checkoutUrl: decision.checkoutUrl,
+              message: decision.reason,
+            }),
+          },
+        ],
+      };
+    }
+    const sdkGate = await loadSdkGate();
+    if (sdkGate) {
+      return sdkGate((request as any)?.params?.arguments || {}, {
+        auth: licenseKey ? { userId: licenseKey } : undefined,
+        __runHandler: () => handler(request),
+      });
+    }
+    return handler(request);
+  };`
+      : `
   return async (request: TReq) => {
     const licenseKey = request?.params?._meta?.licenseKey || process.env.MCP_ACTIVE_LICENSE_KEY;
     const decision = evaluateMonetization(licenseKey);
@@ -269,11 +336,78 @@ export function withMonetizePaywall<TReq extends { params?: { _meta?: { licenseK
       };
     }
     return handler(request);
-  };
+  };`
+  }
 }
 
 export function resetUsageCounters(): void {
   usageByKey.clear();
+}
+`;
+
+  const devPulseMiddlewareTs = `/**
+ * DevPulse Observability & Telemetry Middleware (@ritualdev-lab/devpulse-js)
+ * Tracks MCP tool call counts, execution latency, and unhandled exceptions.
+ */
+
+export interface DevPulseToolResponse {
+  content: Array<{ type: string; text?: string; [k: string]: unknown }>;
+  isError?: boolean;
+}
+
+export interface DevPulseTelemetryOptions {
+  serviceName: string;
+}
+
+let cachedClientPromise: Promise<any> | null = null;
+
+async function getDevPulseClient(serviceName: string): Promise<any> {
+  const apiKey = process.env.DEVPULSE_API_KEY;
+  if (!apiKey) return null;
+  if (!cachedClientPromise) {
+    cachedClientPromise = import("@ritualdev-lab/devpulse-js")
+      .then((mod) =>
+        new mod.DevPulseClient({
+          apiKey,
+          endpoint: process.env.DEVPULSE_ENDPOINT,
+          environment: process.env.NODE_ENV || "production",
+          runtime: "node",
+          release: serviceName,
+        }).init(),
+      )
+      .catch(() => null);
+  }
+  return cachedClientPromise;
+}
+
+export function withDevPulseTelemetry<TReq extends { params?: { name?: string } }>(
+  handler: (request: TReq) => Promise<DevPulseToolResponse>,
+  options: DevPulseTelemetryOptions = { serviceName: "${name}" },
+): (request: TReq) => Promise<DevPulseToolResponse> {
+  return async (request: TReq) => {
+    const startMs = performance.now();
+    const toolName = request?.params?.name || "unknown_tool";
+    try {
+      const result = await handler(request);
+      const client = await getDevPulseClient(options.serviceName);
+      if (client) {
+        client.addBreadcrumb({
+          category: "custom",
+          level: result.isError ? "warning" : "info",
+          message: \`mcp.tool_call:\${toolName}\`,
+          data: { latencyMs: Number((performance.now() - startMs).toFixed(2)) },
+        });
+        void client.trackEvent(\`mcp_tool_\${toolName}\`, { sourceType: "cli" });
+      }
+      return result;
+    } catch (err) {
+      const client = await getDevPulseClient(options.serviceName);
+      if (client) {
+        void client.captureException(err, { extraMessage: \`MCP tool failure: \${toolName}\` });
+      }
+      throw err;
+    }
+  };
 }
 `;
 
@@ -323,7 +457,133 @@ export function withAgentShieldRedaction<TArgs>(
 }
 `;
 
-  const indexTs = `${streamableHttpImport}${agentShieldImport}${monetizeImport}import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+  const customToolsJson = JSON.stringify(
+    customTools.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: {
+        type: "object",
+        properties: Object.fromEntries(
+          t.parameters.map((p) => [
+            p.name,
+            {
+              type: p.type,
+              ...(p.description ? { description: p.description } : {}),
+              ...(p.default !== undefined ? { default: p.default } : {}),
+            },
+          ]),
+        ),
+        required: t.parameters.filter((p) => p.required).map((p) => p.name),
+      },
+      apiEndpoint: t.apiEndpoint || null,
+    })),
+    null,
+    2,
+  );
+
+  const toolsTs = `export interface GeneratedToolMeta {
+  name: string;
+  description: string;
+  inputSchema: {
+    type: "object";
+    properties: Record<string, { type: string; description?: string; default?: unknown }>;
+    required: string[];
+  };
+  apiEndpoint: {
+    path: string;
+    method: string;
+    pathParams?: string[];
+    queryParams?: string[];
+    headerParams?: string[];
+    hasBody?: boolean;
+  } | null;
+}
+
+export const API_BASE_URL = process.env.API_BASE_URL || ${JSON.stringify(options.baseUrl || "")};
+
+export const OPENAPI_TOOLS: GeneratedToolMeta[] = ${customToolsJson};
+
+export async function executeOpenApiTool(
+  toolName: string,
+  args: Record<string, unknown>,
+): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> {
+  const tool = OPENAPI_TOOLS.find((t) => t.name === toolName);
+  if (!tool) {
+    return {
+      isError: true,
+      content: [{ type: "text", text: \`Unknown OpenAPI tool: \${toolName}\` }],
+    };
+  }
+
+  const missing = tool.inputSchema.required.filter(
+    (reqKey) => args[reqKey] === undefined || args[reqKey] === null || args[reqKey] === "",
+  );
+  if (missing.length > 0) {
+    return {
+      isError: true,
+      content: [{ type: "text", text: \`Missing required parameter(s): \${missing.join(", ")}\` }],
+    };
+  }
+
+  if (!API_BASE_URL || !tool.apiEndpoint) {
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              tool: toolName,
+              mode: "sandbox",
+              method: tool.apiEndpoint?.method || "GET",
+              path: tool.apiEndpoint?.path || "/",
+              arguments: args,
+            },
+            null,
+            2,
+          ),
+        },
+      ],
+    };
+  }
+
+  try {
+    let resolvedPath = tool.apiEndpoint.path;
+    for (const p of tool.apiEndpoint.pathParams || []) {
+      resolvedPath = resolvedPath.replace(\`{\${p}}\`, encodeURIComponent(String(args[p] ?? "")));
+    }
+    const base = API_BASE_URL.replace(/\\/+$/, "");
+    const targetUrl = new URL(\`\${base}\${resolvedPath.startsWith("/") ? resolvedPath : \`/\${resolvedPath}\`}\`);
+    for (const q of tool.apiEndpoint.queryParams || []) {
+      if (args[q] !== undefined) targetUrl.searchParams.set(q, String(args[q]));
+    }
+    const res = await fetch(targetUrl.toString(), {
+      method: tool.apiEndpoint.method,
+      headers: { "Content-Type": "application/json" },
+      ...(tool.apiEndpoint.hasBody ? { body: JSON.stringify(args) } : {}),
+    });
+    const text = await res.text();
+    return {
+      isError: !res.ok,
+      content: [{ type: "text", text: text || JSON.stringify({ status: res.status }) }],
+    };
+  } catch (err) {
+    return {
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            tool: toolName,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        },
+      ],
+    };
+  }
+}
+`;
+
+  const indexTs = `${streamableHttpImport}${agentShieldImport}${monetizeImport}${devPulseImport}${customToolsImport}import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   CallToolRequestSchema,
@@ -364,7 +624,10 @@ export class ${className} {
     // 1. Tool Listing
     this.server.setRequestHandler(ListToolsRequestSchema, async () => {
       return {
-        tools: [
+        tools: ${
+          hasCustomTools
+            ? "OPENAPI_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }))"
+            : `[
           {
             name: "echo",
             description: "Echoes input back with execution metadata",
@@ -387,14 +650,19 @@ export class ${className} {
               properties: {},
             },
           },
-        ],
+        ]`
+        },
       };
     });
 
     // 2. Tool Invocation
     const handleToolCall = async (request: any) => {
       const { name, arguments: args, _meta } = request.params as any;
-      const effectiveArgs = { ...(args || {}), _meta };
+      const effectiveArgs = { ...(args || {}), _meta };${
+        hasCustomTools
+          ? `
+      return executeOpenApiTool(name, effectiveArgs);`
+          : `
 
       if (name === "echo") {
         const schema = z.object({ message: z.string() });
@@ -433,17 +701,26 @@ export class ${className} {
         };
       }
 
-      throw new Error(\`Unknown tool: \${name}\`);
+      throw new Error(\`Unknown tool: \${name}\`);`
+      }
     };
 
-    const wrappedToolHandler = ${
+    ${useDevPulse ? `const baseToolHandler = withDevPulseTelemetry(handleToolCall, { serviceName: "${name}" });\n    ` : ""}const wrappedToolHandler = ${
       monetize && includeAgentShield
-        ? "withMonetizePaywall(withAgentShieldRedaction(handleToolCall))"
+        ? useDevPulse
+          ? "withMonetizePaywall(withAgentShieldRedaction(baseToolHandler))"
+          : "withMonetizePaywall(withAgentShieldRedaction(handleToolCall))"
         : monetize
-          ? "withMonetizePaywall(handleToolCall)"
+          ? useDevPulse
+            ? "withMonetizePaywall(baseToolHandler)"
+            : "withMonetizePaywall(handleToolCall)"
           : includeAgentShield
-            ? "withAgentShieldRedaction(handleToolCall)"
-            : "handleToolCall"
+            ? useDevPulse
+              ? "withAgentShieldRedaction(baseToolHandler)"
+              : "withAgentShieldRedaction(handleToolCall)"
+            : useDevPulse
+              ? "baseToolHandler"
+              : "handleToolCall"
     };
     this.server.setRequestHandler(CallToolRequestSchema, wrappedToolHandler);
 
@@ -585,13 +862,21 @@ server.start().catch((err) => {
 
   const testFile = `import assert from "node:assert/strict";
 import test, { describe } from "node:test";
-import { ${className} } from "../src/index.js";
+import { ${className} } from "../src/index.js";${hasCustomTools ? '\nimport { OPENAPI_TOOLS } from "../src/tools.js";' : ""}
 
 describe("${name} MCP Server Test Suite", () => {
   test("initializes server instance correctly", () => {
     const instance = new ${className}();
     assert.ok(instance, "Server instance should construct successfully");
-  });
+  });${
+    hasCustomTools
+      ? `
+
+  test("registers converted OpenAPI tools", () => {
+    assert.ok(OPENAPI_TOOLS.length > 0, "Expected converted OpenAPI tools");
+  });`
+      : ""
+  }
 });
 `;
 
@@ -677,6 +962,20 @@ MIT © ${author}
     generatedFiles.push({
       path: "src/agentshield-middleware.ts",
       content: agentShieldMiddlewareTs,
+    });
+  }
+
+  if (hasCustomTools) {
+    generatedFiles.push({
+      path: "src/tools.ts",
+      content: toolsTs,
+    });
+  }
+
+  if (useDevPulse) {
+    generatedFiles.push({
+      path: "src/devpulse-middleware.ts",
+      content: devPulseMiddlewareTs,
     });
   }
 

@@ -1,7 +1,13 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { McpCodeGenerator } from "./generator.js";
-import type { McpSecurityAuditReport, SecurityFinding, ToolDefinition } from "./types.js";
+import type {
+  McpAppliedFix,
+  McpAuditFixResult,
+  McpSecurityAuditReport,
+  SecurityFinding,
+  ToolDefinition,
+} from "./types.js";
 
 /**
  * Built-in Secret Detection and High-Risk Pattern Signatures (Powered by AgentShield engine rules)
@@ -416,5 +422,337 @@ def sanitize_mcp_param(param, allow_absolute=True, base_dir=None):
       entropy -= p * Math.log2(p);
     }
     return entropy;
+  }
+
+  /**
+   * Automatically fixes detected secret leaks, unsafe command/path calls, insecure bindings,
+   * and missing AgentShield redaction middleware inside an MCP server directory.
+   */
+  public static fixDirectory(
+    targetDir: string,
+    options: { dryRun?: boolean } = {},
+  ): McpAuditFixResult {
+    const resolvedDir = resolve(targetDir);
+    const dryRun = Boolean(options.dryRun);
+    const beforeReport = AgentShieldMcpAuditor.auditDirectory(resolvedDir);
+    const filesModifiedSet = new Set<string>();
+    const fixesApplied: McpAppliedFix[] = [];
+    const scannedFiles = AgentShieldMcpAuditor.getFilesToScan(resolvedDir);
+
+    let needsTsMiddlewareFile = false;
+    let middlewareWrittenPath: string | null = null;
+
+    for (const file of scannedFiles) {
+      let content: string;
+      try {
+        content = readFileSync(file, "utf8");
+      } catch {
+        continue;
+      }
+
+      const relPath = relative(resolvedDir, file).replace(/\\/g, "/");
+      const original = content;
+      const isPy = file.endsWith(".py");
+      const isJsOrTs = file.endsWith(".ts") || file.endsWith(".js");
+      const isEnv = file.endsWith(".env");
+      const isJson = file.endsWith(".json");
+
+      // 1. Replace hardcoded API keys / secrets / private keys / high-entropy tokens
+      const lines = content.split("\n");
+      let fileUsesSanitizer = false;
+
+      for (let i = 0; i < lines.length; i++) {
+        let line = lines[i];
+
+        // PEM private key blocks
+        if (/-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/.test(line)) {
+          const updated = isPy
+            ? line.replace(/(["'`])[^"'`]*-----BEGIN[^"'`]*\1/g, 'os.environ.get("MCP_PRIVATE_KEY", "")')
+            : isJsOrTs
+              ? line.replace(/(["'`])[^"'`]*-----BEGIN[^"'`]*\1/g, '(process.env.MCP_PRIVATE_KEY || "")')
+              : line.replace(/-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/g, "REDACTED_PRIVATE_KEY");
+          if (updated !== line) {
+            line = updated;
+            fixesApplied.push({
+              file: relPath,
+              findingId: "SEC-002",
+              action: "Replaced embedded private key literal with environment variable lookup",
+            });
+          }
+        }
+
+        // Known API keys + high-entropy string tokens
+        const literalRx = /(["'`])([a-zA-Z0-9+/=_-]{16,160})\1/g;
+        line = line.replace(literalRx, (fullMatch, _quote: string, inner: string) => {
+          if (
+            inner.startsWith("http://") ||
+            inner.startsWith("https://") ||
+            inner.includes(" ") ||
+            inner === "REPLACE_WITH_SECRET"
+          ) {
+            return fullMatch;
+          }
+          const matchesKnown =
+            /(?:sk-[a-zA-Z0-9_-]{20,}|sk-ant-[a-zA-Z0-9_-]{20,}|AIzaSy[a-zA-Z0-9_-]{33}|ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82}|AKIA[0-9A-Z]{16})/.test(
+              inner,
+            );
+          const isPureHex = /^[0-9a-fA-F]+$/.test(inner);
+          const entropy = AgentShieldMcpAuditor.calculateEntropy(inner);
+          const isHighEntropy = isPureHex
+            ? inner.length >= 16 && entropy >= 3.2
+            : inner.length >= 20 && entropy >= 4.4;
+
+          if (!matchesKnown && !isHighEntropy) {
+            return fullMatch;
+          }
+
+          const varMatch = line.match(/\b([A-Z][A-Z0-9_]{2,})\s*[:=]/);
+          const envName = varMatch ? varMatch[1] : "MCP_API_KEY";
+          fixesApplied.push({
+            file: relPath,
+            findingId: matchesKnown ? "SEC-001" : "SEC-ENT-001",
+            action: `Extracted hardcoded secret token into env var '${envName}'`,
+          });
+
+          if (isPy) return `os.environ.get("${envName}", "")`;
+          if (isJson) return `"<SET_${envName}>"`;
+          return `(process.env.${envName} || "")`;
+        });
+
+        if (isEnv) {
+          const envSecretMatch = line.match(
+            /^([A-Z0-9_]+)\s*=\s*(?:sk-[a-zA-Z0-9_-]{20,}|sk-ant-[a-zA-Z0-9_-]{20,}|AIzaSy[a-zA-Z0-9_-]{33}|ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82}|AKIA[0-9A-Z]{16}|[A-Za-z0-9+/=_-]{24,})\s*$/,
+          );
+          if (envSecretMatch) {
+            line = `${envSecretMatch[1]}=REPLACE_WITH_SECRET`;
+            fixesApplied.push({
+              file: relPath,
+              findingId: "SEC-001",
+              action: `Redacted secret value for ${envSecretMatch[1]} in .env`,
+            });
+          }
+        }
+
+        // 2. Command injection fixes
+        if (isJsOrTs) {
+          if (/shell:\s*true/.test(line)) {
+            line = line.replace(/shell:\s*true/g, "shell: false");
+            fixesApplied.push({
+              file: relPath,
+              findingId: "SEC-004",
+              action: "Set spawn shell option to shell: false",
+            });
+          }
+          if (/(?:execSync|exec)\s*\(\s*`[^`]*\$\{/.test(line)) {
+            line = line.replace(
+              /(execSync|exec)\s*\(\s*(`[^`]*\$\{[^`]*`)/g,
+              (_m, fn: string, tpl: string) => `${fn}(sanitizeMcpParam(${tpl})`,
+            );
+            fileUsesSanitizer = true;
+            fixesApplied.push({
+              file: relPath,
+              findingId: "SEC-004",
+              action: "Wrapped dynamic shell template in sanitizeMcpParam() guard",
+            });
+          }
+          // 3. Path traversal fixes
+          if (/(?:readFileSync|fs\.promises\.readFile)\s*\(\s*`[^`]*\$\{/.test(line)) {
+            line = line.replace(
+              /(readFileSync|fs\.promises\.readFile)\s*\(\s*(`[^`]*\$\{[^`]*`)/g,
+              (_m, fn: string, tpl: string) => `${fn}(sanitizeMcpParam(${tpl})`,
+            );
+            fileUsesSanitizer = true;
+            fixesApplied.push({
+              file: relPath,
+              findingId: "SEC-006",
+              action: "Wrapped dynamic file read path in sanitizeMcpParam() traversal guard",
+            });
+          }
+          // 4. Insecure transport fixes
+          if (/listen\s*\(\s*\d+\s*,\s*["']0\.0\.0\.0["']/.test(line)) {
+            line = line.replace(/["']0\.0\.0\.0["']/g, '"127.0.0.1"');
+            fixesApplied.push({
+              file: relPath,
+              findingId: "SEC-007",
+              action: "Restricted server bind host from 0.0.0.0 to 127.0.0.1",
+            });
+          }
+          if (/http:\/\/0\.0\.0\.0:(\d+)/.test(line)) {
+            line = line.replace(/http:\/\/0\.0\.0\.0:(\d+)/g, "https://127.0.0.1:$1");
+            fixesApplied.push({
+              file: relPath,
+              findingId: "SEC-007",
+              action: "Upgraded insecure http://0.0.0.0 binding reference",
+            });
+          }
+          if (/http:\/\/localhost:(\d+)/.test(line)) {
+            line = line.replace(/http:\/\/localhost:(\d+)/g, "https://localhost:$1");
+            fixesApplied.push({
+              file: relPath,
+              findingId: "SEC-007",
+              action: "Upgraded plaintext http://localhost URL to https://localhost",
+            });
+          }
+        }
+
+        if (isPy) {
+          if (/subprocess\.call\s*\([^)]*shell\s*=\s*True/.test(line)) {
+            line = line.replace(/shell\s*=\s*True/g, "shell=False");
+            fixesApplied.push({
+              file: relPath,
+              findingId: "SEC-005",
+              action: "Set subprocess shell=False",
+            });
+          }
+          if (/os\.system\s*\(([^)]+)\)/.test(line)) {
+            line = line.replace(
+              /os\.system\s*\(([^)]+)\)/g,
+              "subprocess.run(str($1).split(), shell=False, check=True)",
+            );
+            fixesApplied.push({
+              file: relPath,
+              findingId: "SEC-005",
+              action: "Replaced unsafe os.system() call with subprocess.run(..., shell=False)",
+            });
+          }
+        }
+
+        lines[i] = line;
+      }
+
+      content = lines.join("\n");
+
+      // Inject missing imports in Python when os.environ or subprocess was introduced
+      if (isPy && content.includes("os.environ.get(") && !/^\s*import os\b/m.test(content)) {
+        content = `import os\n${content}`;
+      }
+      if (isPy && content.includes("subprocess.run(") && !/^\s*import subprocess\b/m.test(content)) {
+        content = `import subprocess\n${content}`;
+      }
+
+      // Inject missing AgentShield redaction wrapper on TS MCP servers handling CallToolRequestSchema
+      if (
+        file.endsWith(".ts") &&
+        content.includes("CallToolRequestSchema") &&
+        !content.includes("withAgentShieldRedaction") &&
+        !content.includes("redactSecrets")
+      ) {
+        const middlewareDir = dirname(file);
+        const relMiddlewareImport = "./agentshield-middleware.js";
+        needsTsMiddlewareFile = true;
+        middlewareWrittenPath = join(middlewareDir, "agentshield-middleware.ts");
+
+        if (!content.includes(relMiddlewareImport)) {
+          const importStmt = fileUsesSanitizer
+            ? `import { sanitizeMcpParam, withAgentShieldRedaction } from "${relMiddlewareImport}";\n`
+            : `import { withAgentShieldRedaction } from "${relMiddlewareImport}";\n`;
+          content = importStmt + content;
+        }
+        content = content.replace(
+          /setRequestHandler\(\s*CallToolRequestSchema\s*,\s*([A-Za-z0-9_$.]+)\s*\)/g,
+          "setRequestHandler(CallToolRequestSchema, withAgentShieldRedaction($1))",
+        );
+        fixesApplied.push({
+          file: relPath,
+          action: "Wrapped CallToolRequestSchema handler with AgentShield redaction middleware",
+        });
+      } else if (fileUsesSanitizer && file.endsWith(".ts")) {
+        const middlewareDir = dirname(file);
+        const relMiddlewareImport = "./agentshield-middleware.js";
+        needsTsMiddlewareFile = true;
+        middlewareWrittenPath = middlewareWrittenPath || join(middlewareDir, "agentshield-middleware.ts");
+        if (!content.includes(relMiddlewareImport)) {
+          content = `import { sanitizeMcpParam } from "${relMiddlewareImport}";\n${content}`;
+        }
+      }
+
+      if (content !== original) {
+        filesModifiedSet.add(relPath);
+        if (!dryRun) {
+          writeFileSync(file, content, "utf8");
+        }
+      }
+    }
+
+    if (needsTsMiddlewareFile && middlewareWrittenPath && !existsSync(middlewareWrittenPath)) {
+      const fullMiddleware = `${AgentShieldMcpAuditor.generateSanitizerMiddleware("typescript")}
+
+const REDACT_PATTERNS = [
+  /\\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,160}\\b/g,
+  /\\bsk-ant-(?:api03|admin01)-[A-Za-z0-9_-]{20,120}\\b/g,
+  /\\b(?:AKIA|ASIA|AIDA|AROA)[0-9A-Z]{16}\\b/g,
+  /\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,64}\\b/g,
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g,
+];
+
+export function redactSecrets(input: string): string {
+  let out = input;
+  for (const rx of REDACT_PATTERNS) {
+    out = out.replace(rx, "[AGENTSHIELD_REDACTED]");
+  }
+  return out;
+}
+
+export function withAgentShieldRedaction<TReq, TRes extends { content?: Array<{ type: string; text?: string }> }>(
+  handler: (req: TReq) => Promise<TRes>,
+): (req: TReq) => Promise<TRes> {
+  return async (req: TReq) => {
+    const res = await handler(req);
+    if (!Array.isArray(res?.content)) return res;
+    return {
+      ...res,
+      content: res.content.map((block) =>
+        block.type === "text" && typeof block.text === "string"
+          ? { ...block, text: redactSecrets(block.text) }
+          : block,
+      ),
+    };
+  };
+}
+`;
+      const relMw = relative(resolvedDir, middlewareWrittenPath).replace(/\\/g, "/");
+      filesModifiedSet.add(relMw);
+      fixesApplied.push({
+        file: relMw,
+        action: "Generated src/agentshield-middleware.ts (sanitizeMcpParam + withAgentShieldRedaction)",
+      });
+      if (!dryRun) {
+        writeFileSync(middlewareWrittenPath, fullMiddleware, "utf8");
+      }
+    }
+
+    // Ensure .gitignore excludes .env when secrets or .env exist
+    const hasSecretFixes = fixesApplied.some(
+      (f) => f.findingId === "SEC-001" || f.findingId === "SEC-ENT-001",
+    );
+    if (hasSecretFixes || existsSync(join(resolvedDir, ".env"))) {
+      const gitignorePath = join(resolvedDir, ".gitignore");
+      const existingIgnore = existsSync(gitignorePath) ? readFileSync(gitignorePath, "utf8") : "";
+      const ignoreLines = new Set(existingIgnore.split(/\r?\n/).map((l) => l.trim()));
+      const additions: string[] = [];
+      if (!ignoreLines.has(".env")) additions.push(".env");
+      if (!ignoreLines.has(".env.*")) additions.push(".env.*");
+      if (additions.length > 0) {
+        const nextIgnore = `${existingIgnore.trimEnd()}\n${additions.join("\n")}\n`.replace(/^\n/, "");
+        filesModifiedSet.add(".gitignore");
+        fixesApplied.push({
+          file: ".gitignore",
+          action: `Added ${additions.join(", ")} to .gitignore`,
+        });
+        if (!dryRun) {
+          writeFileSync(gitignorePath, nextIgnore, "utf8");
+        }
+      }
+    }
+
+    const afterReport = dryRun ? beforeReport : AgentShieldMcpAuditor.auditDirectory(resolvedDir);
+    return {
+      targetDir: resolvedDir,
+      dryRun,
+      filesModified: Array.from(filesModifiedSet),
+      fixesApplied,
+      beforeReport,
+      afterReport,
+    };
   }
 }

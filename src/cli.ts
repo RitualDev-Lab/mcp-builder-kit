@@ -33,12 +33,12 @@ Commands:
   from-proto <proto-service-path> [options]
   mock <spec-or-schema-path> [options]
   publish-devshelf [server-name] [options]
-  inspect "<server-command>" [--ci]
-  deploy [--target cloudflare-workers|cloud-run|docker|aws-lambda|flyio|railway]
+  inspect "<server-command>" [--fuzz] [--ci]
+  deploy [--target cloudflare-workers|cloud-run|docker|aws-lambda|flyio|railway] [--execute]
   ui [--port 4100]
   demo [--markdown] [--iterations 25]
   benchmark [--sample] [--markdown] [--iterations 25]
-  audit [target-dir]
+  audit [target-dir] [--fix] [--dry-run]
   package [target-dir] [options]
   packs [list|install] [pack-id] [options]
   badge <server-name> [options]
@@ -75,6 +75,8 @@ Options for 'init':
   --lang, -l               Language: 'typescript' (default) or 'python'
   --transport, -t          Transport: 'stdio' (default), 'streamable-http', 'sse', or 'both'
   --with-agentshield       Wrap generated MCP tool handlers in automatic AgentShield secret redaction middleware
+  --with-monetize          Wire @ritualdev-lab/mcp-monetize paywall & capability token middleware
+  --with-devpulse          Wire @ritualdev-lab/devpulse-js telemetry & error tracking middleware
   --monetize <dodo|stripe|polar> Add paywall, license key verification & per-call metering middleware (Dodo Payments, Stripe, or Polar.sh)
   --dir, -d                Target output directory (defaults to ./<project-name>)
   --desc                   Short project description
@@ -83,12 +85,20 @@ Options for 'init':
   --interactive, -i        Launch interactive step-by-step TUI wizard
 
 Options for 'inspect':
+  --fuzz                   Auto-generate valid + boundary payloads from inputSchema and execute real tool calls
   --ci                     Exit with status code 1 if any conformance check fails
 
 Options for 'deploy':
   --target                 Deployment target: 'cloudflare-workers' (default), 'cloud-run', 'docker', 'aws-lambda', 'flyio', or 'railway'
   --dir, -d                Target output directory (defaults to current directory)
+  --name                   Project / service name override
   --port, -p               Port number (default: 8080)
+  --execute                Invoke the underlying deploy CLI and output the live endpoint + MCP client config
+  --dry-run                Preview deployment command & client config without running CLI
+
+Options for 'audit':
+  --fix                    Automatically patch secret leaks, missing AgentShield wrappers & unsafe path/shell calls
+  --dry-run                Show fixes that would be applied without writing files
 
 Options for 'ui':
   --port, -p               Local port for Visual Inspector UI (default: 4100)
@@ -100,6 +110,12 @@ Options for 'add-tool':
 
 Options for 'from-openapi', 'from-graphql', 'from-proto':
   --lang, -l               Output language: 'typescript' (default) or 'python'
+  --dir, -d, --out         Scaffold a complete runnable MCP project into target directory
+  --name                   Scaffolded project name override
+  --transport, -t          Transport for scaffolded project ('stdio', 'streamable-http', 'sse', 'both')
+  --with-monetize          Scaffold project with @ritualdev-lab/mcp-monetize middleware
+  --with-devpulse          Scaffold project with @ritualdev-lab/devpulse-js telemetry
+  --with-agentshield       Scaffold project with AgentShield secret redaction middleware
   --mock                   Run instant Mock Sandbox Fixture tests on converted tools
   --publish-devshelf       Generate DevShelf catalog entry & prefilled GitHub submission PR link
 
@@ -249,14 +265,24 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
     }
 
     const includeAgentShield = args.includes("--with-agentshield");
+    const withMonetize = args.includes("--with-monetize");
+    const withDevPulse = args.includes("--with-devpulse");
+    if (withMonetize && !monetize) {
+      monetize = "dodo";
+    }
     console.log(`\n📦 Scaffolding new MCP server: ${projectName}`);
     console.log(`   • Language:     ${language}`);
     console.log(`   • Transport:    ${transport}`);
     if (includeAgentShield) {
       console.log("   • AgentShield:  enabled (automatic tool response secret redaction)");
     }
-    if (monetize) {
-      console.log(`   • Monetize:     ${monetize} (license verification + usage metering paywall)`);
+    if (monetize || withMonetize) {
+      console.log(
+        `   • Monetize:     ${monetize || "dodo"}${withMonetize ? " (@ritualdev-lab/mcp-monetize)" : ""} (license verification + usage metering paywall)`,
+      );
+    }
+    if (withDevPulse) {
+      console.log("   • DevPulse:     enabled (@ritualdev-lab/devpulse-js telemetry)");
     }
     const force = args.includes("--force") || args.includes("-f");
 
@@ -270,6 +296,8 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
         author,
         includeAgentShield,
         monetize,
+        withMonetize,
+        withDevPulse,
         force,
       });
 
@@ -388,6 +416,11 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
     }
 
     let language: McpLanguage = "typescript";
+    let transport: McpTransport = "stdio";
+    let outDirArg = "";
+    let projectNameArg = "";
+    let monetizeArg: McpMonetizeProvider | undefined;
+
     for (let i = 2; i < args.length; i++) {
       const arg = args[i];
       if ((arg === "--lang" || arg === "-l") && args[i + 1]) {
@@ -396,8 +429,39 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
           language = langVal;
         }
         i++;
+      } else if ((arg === "--dir" || arg === "-d" || arg === "--out") && args[i + 1]) {
+        outDirArg = args[i + 1];
+        i++;
+      } else if (arg === "--name" && args[i + 1]) {
+        projectNameArg = args[i + 1];
+        i++;
+      } else if ((arg === "--transport" || arg === "-t") && args[i + 1]) {
+        const transVal = args[i + 1].toLowerCase();
+        if (
+          transVal === "stdio" ||
+          transVal === "streamable-http" ||
+          transVal === "sse" ||
+          transVal === "both"
+        ) {
+          transport = transVal;
+        }
+        i++;
+      } else if (arg === "--monetize" && args[i + 1]) {
+        const pVal = args[i + 1].toLowerCase();
+        if (pVal === "dodo" || pVal === "stripe" || pVal === "polar") {
+          monetizeArg = pVal;
+        }
+        i++;
       }
     }
+
+    const withMonetize = args.includes("--with-monetize");
+    const withDevPulse = args.includes("--with-devpulse");
+    const includeAgentShield = args.includes("--with-agentshield");
+    const force = args.includes("--force") || args.includes("-f");
+    const shouldScaffoldProject = Boolean(
+      outDirArg || projectNameArg || withMonetize || withDevPulse || includeAgentShield || monetizeArg,
+    );
 
     try {
       const content = readFileSync(fullPath, "utf8");
@@ -413,6 +477,7 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
 
       let tools: ToolDefinition[] = [];
       let generatedCode = "";
+      let resolvedBaseUrl = "";
 
       if (schemaType === "graphql" || fullPath.endsWith(".graphql") || fullPath.endsWith(".gql")) {
         console.log(`\n🔄 Converting GraphQL Schema to MCP Tools (${language})...`);
@@ -430,6 +495,9 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
         generatedCode = result.generatedCode;
       } else {
         const spec = JSON.parse(content);
+        if (Array.isArray(spec.servers) && spec.servers[0]?.url) {
+          resolvedBaseUrl = String(spec.servers[0].url);
+        }
         console.log(`\n🔄 Converting OpenAPI specification to MCP Tools (${language})...`);
         const result = OpenApiToMcpConverter.convert({
           spec,
@@ -476,6 +544,44 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
         console.log(`   👉 Submission Link: ${exportRes.submissionUrl}\n`);
       }
 
+      if (shouldScaffoldProject) {
+        const baseSlug =
+          (
+            projectNameArg ||
+            `${
+              fullPath
+                .split(/[/\\]/)
+                .pop()
+                ?.replace(/\.[^/.]+$/, "") || "openapi"
+            }-mcp`
+          )
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, "-") || "openapi-mcp";
+        const targetDir = resolve(process.cwd(), outDirArg || baseSlug);
+
+        const scaffoldRes = McpProjectScaffolder.scaffold({
+          projectName: baseSlug,
+          targetDir,
+          language,
+          transport,
+          description: `Generated MCP server from ${specPath}`,
+          includeAgentShield,
+          monetize: monetizeArg ?? (withMonetize ? "dodo" : undefined),
+          withMonetize,
+          withDevPulse,
+          customTools: tools,
+          baseUrl: resolvedBaseUrl,
+          force,
+        });
+
+        console.log(`\n📦 Scaffolded complete MCP project at: ${scaffoldRes.targetDir}`);
+        for (const f of scaffoldRes.filesCreated) {
+          console.log(`   + ${f}`);
+        }
+        console.log("");
+        return;
+      }
+
       console.log("\n📦 Generated MCP Code:\n");
       console.log(generatedCode);
       return;
@@ -497,7 +603,8 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
     }
 
     const isCi = args.includes("--ci");
-    const commandArgs = args.slice(2).filter((a) => a !== "--ci");
+    const isFuzz = args.includes("--fuzz");
+    const commandArgs = args.slice(2).filter((a) => a !== "--ci" && a !== "--fuzz");
     console.log(`\n🔍 Inspecting MCP Server: ${targetCommand} ${commandArgs.join(" ")}`);
     console.log("   • Connecting via stdio transport...");
 
@@ -508,7 +615,7 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
     });
 
     try {
-      const report = await inspector.inspect();
+      const report = await inspector.inspect({ fuzz: isFuzz });
       console.log("\n================ MCP INSPECTION REPORT ================");
       console.log(
         `Server:           ${report.serverInfo ? `${report.serverInfo.name} (v${report.serverInfo.version})` : "Anonymous"}`,
@@ -536,6 +643,15 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
         console.log(`   🛠️  ${t.name} — ${t.description || "No description"}`);
       }
 
+      if (report.fuzzResults && report.fuzzResults.length > 0) {
+        console.log(`\n🧪 Schema-Guided Tool Fuzzing Results (${report.fuzzResults.length} tools):`);
+        for (const f of report.fuzzResults) {
+          console.log(
+            `   ${f.validCasePassed && f.boundaryCaseHandled ? "✅" : "❌"} ${f.toolName} (${f.latencyMs}ms) — valid:${f.validCasePassed ? "ok" : "fail"} boundary:${f.boundaryCaseHandled ? "ok" : "fail"}${f.error ? ` (${f.error})` : ""}`,
+          );
+        }
+      }
+
       console.log("=======================================================\n");
 
       if (isCi && hasFailedCheck) {
@@ -552,11 +668,35 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
 
   // 5. mcp-builder audit
   if (command === "audit") {
-    const targetDir = resolve(process.cwd(), args[1] || ".");
+    const rawTarget = args.slice(1).find((a) => !a.startsWith("-")) || ".";
+    const targetDir = resolve(process.cwd(), rawTarget);
+    const shouldFix = args.includes("--fix");
+    const isDryRun = args.includes("--dry-run");
+    const { AgentShieldMcpAuditor } = await import("./security.js");
+
+    if (shouldFix) {
+      console.log(
+        `\n🛠️  Running AgentShield Auto-Fix${isDryRun ? " (DRY RUN)" : ""} on: ${targetDir}\n`,
+      );
+      const fixRes = AgentShieldMcpAuditor.fixDirectory(targetDir, { dryRun: isDryRun });
+      console.log(
+        `Security Score: ${fixRes.beforeReport.score}/100 -> ${fixRes.afterReport.score}/100 (${fixRes.fixesApplied.length} fix(es) across ${fixRes.filesModified.length} file(s))`,
+      );
+      for (const fix of fixRes.fixesApplied) {
+        console.log(`   ✅ [${fix.file}] ${fix.action}`);
+      }
+      if (!isDryRun && !fixRes.afterReport.isSecure) {
+        console.log(
+          `\n⚠️ ${fixRes.afterReport.findings.length} finding(s) still require manual review.`,
+        );
+        process.exit(1);
+      }
+      return;
+    }
+
     console.log(`\n🛡️  Running AgentShield Security Audit on: ${targetDir}`);
     console.log("   • Scanning for hardcoded secrets, injection vectors & traversal risks...\n");
 
-    const { AgentShieldMcpAuditor } = await import("./security.js");
     const report = AgentShieldMcpAuditor.auditDirectory(targetDir);
 
     console.log("================ AGENTSHIELD MCP AUDIT REPORT ================");
@@ -904,6 +1044,7 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
   if (command === "deploy") {
     let target: import("./deployer.js").DeployTarget = "cloudflare-workers";
     let targetDir = process.cwd();
+    let projectName = "";
     let port = 8080;
     const validTargets = [
       "cloudflare-workers",
@@ -931,6 +1072,9 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
       } else if ((arg === "--dir" || arg === "-d") && args[i + 1]) {
         targetDir = resolve(process.cwd(), args[i + 1]);
         i++;
+      } else if (arg === "--name" && args[i + 1]) {
+        projectName = args[i + 1];
+        i++;
       } else if ((arg === "--port" || arg === "-p") && args[i + 1]) {
         const p = Number.parseInt(args[i + 1], 10);
         if (!Number.isNaN(p)) port = p;
@@ -938,15 +1082,22 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
       }
     }
 
+    const execute = args.includes("--execute");
+    const dryRun = args.includes("--dry-run");
+    const effectiveName = projectName || targetDir.split(/[\\/]/).pop() || "mcp-server";
+
     console.log("\n🚀 Generating Production MCP Deployment Configuration");
     console.log(`   • Target Platform: ${target}`);
     console.log(`   • Output Dir:      ${targetDir}\n`);
 
     const { McpServerDeployer } = await import("./deployer.js");
-    const result = McpServerDeployer.generateDeployment({
+    const result = McpServerDeployer.executeDeployment({
       target,
       outputDir: targetDir,
+      projectName: effectiveName,
       port,
+      execute,
+      dryRun,
     });
 
     console.log("✅ Created Deployment Manifests:");
@@ -954,9 +1105,29 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
       console.log(`   + ${f}`);
     }
 
-    console.log("\n📦 Deployment Instructions:");
-    for (const step of result.deployInstructions) {
-      console.log(`   ${step}`);
+    if (execute || dryRun) {
+      console.log(`\n⚡ Deploy CLI Command: ${result.deployCommand} ${result.deployArgs.join(" ")}`);
+      if (!result.success) {
+        console.error(`\n❌ Deployment execution failed: ${result.executeError}`);
+        console.log("\n📦 Manual Fallback Instructions:");
+        for (const step of result.deployInstructions) {
+          console.log(`   ${step}`);
+        }
+        process.exit(1);
+      }
+      if (result.liveEndpointUrl) {
+        console.log(`\n🌐 Endpoint URL: ${result.liveEndpointUrl}`);
+      }
+      if (result.clientConfig) {
+        console.log("\n📋 Client MCP Config:");
+        console.log(JSON.stringify(result.clientConfig, null, 2));
+      }
+    } else {
+      console.log("\n📦 Deployment Instructions:");
+      for (const step of result.deployInstructions) {
+        console.log(`   ${step}`);
+      }
+      console.log(`\n💡 Tip: Pass '--execute' to run deployment and output client config.\n`);
     }
     console.log("");
     return;

@@ -24,7 +24,9 @@ export function generatePythonTemplate(options: McpScaffoldOptions): GeneratedFi
   const author = options.author || "RitualDev Lab";
   const transport = options.transport || "stdio";
   const includeAgentShield = Boolean(options.includeAgentShield);
-  const monetize = options.monetize;
+  const useSdkMonetize = Boolean(options.withMonetize);
+  const monetize = options.monetize ?? (useSdkMonetize ? "dodo" : undefined);
+  const useDevPulse = Boolean(options.withDevPulse);
   const fastMcpTransport = transport === "streamable-http" ? "streamable-http" : transport === "sse" ? "sse" : "stdio";
 
   const safeDescription = description.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -58,7 +60,7 @@ import sys
 import platform
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field
-${monetize ? `from ${name}.monetize import verify_license\n` : ""}
+${monetize ? `from ${name}.monetize import verify_license\n` : ""}${useDevPulse ? `from ${name}.telemetry import track_tool_call\n` : ""}
 
 ${
   includeAgentShield
@@ -88,7 +90,7 @@ class EchoInput(BaseModel):
 @mcp.tool()
 def echo(message: str) -> str:
     """Echoes input back with execution status"""
-${monetize ? `    allowed, err = verify_license(os.getenv("MCP_ACTIVE_LICENSE_KEY", ""))\n    if not allowed:\n        return err\n` : ""}    payload = f"[Echo]: {message}"
+${monetize ? `    allowed, err = verify_license(os.getenv("MCP_ACTIVE_LICENSE_KEY", ""))\n    if not allowed:\n        return err\n` : ""}${useDevPulse ? `    track_tool_call("echo")\n` : ""}    payload = f"[Echo]: {message}"
     return ${includeAgentShield ? "redact_secrets(payload)" : "payload"}
 
 @mcp.tool()
@@ -216,6 +218,20 @@ def verify_license(license_key: str) -> tuple[bool, str]:
     return False, f"402 Payment Required ({PROVIDER}): subscribe at {checkout}"
 `;
     generated.push({ path: `${name}/monetize.py`, content: monetizePy });
+  }
+
+  if (useDevPulse) {
+    generated.push({
+      path: `${name}/telemetry.py`,
+      content: `"""DevPulse lightweight telemetry hook for Python MCP servers"""
+import os
+
+
+def track_tool_call(tool_name: str) -> None:
+    if not os.getenv("DEVPULSE_API_KEY"):
+        return
+`,
+    });
   }
 
   return generated;

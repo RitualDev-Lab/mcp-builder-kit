@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -26,6 +27,27 @@ export interface DeployResult {
   filesCreated: string[];
   instructions: string[];
   deployInstructions: string[];
+}
+
+export interface DeployExecuteOptions extends DeployOptions {
+  execute?: boolean;
+  dryRun?: boolean;
+  commandRunner?: (
+    command: string,
+    args: string[],
+    cwd: string,
+  ) => { status: number | null; stdout: string; stderr: string; error?: Error };
+}
+
+export interface DeployExecuteResult extends DeployResult {
+  executed: boolean;
+  deployCommand: string;
+  deployArgs: string[];
+  liveEndpointUrl?: string;
+  clientConfig?: Record<string, unknown>;
+  stdout?: string;
+  stderr?: string;
+  executeError?: string;
 }
 
 /**
@@ -513,6 +535,147 @@ CMD ["node", "dist/index.js"]
       filesCreated: filesGenerated,
       instructions,
       deployInstructions: instructions,
+    };
+  }
+
+  public static resolveDeployCommand(options: DeployOptions): {
+    command: string;
+    args: string[];
+    defaultEndpoint: string;
+  } {
+    const projectName = options.serverName || options.projectName || "mcp-server";
+    const port = options.port || 8080;
+    const normTarget = options.target.toLowerCase();
+
+    if (normTarget === "cloudflare-workers") {
+      return {
+        command: "npx",
+        args: ["wrangler", "deploy"],
+        defaultEndpoint: `https://${projectName}.workers.dev/sse`,
+      };
+    }
+    if (normTarget === "flyio" || normTarget === "fly") {
+      return {
+        command: "fly",
+        args: ["deploy"],
+        defaultEndpoint: `https://${projectName}.fly.dev/mcp`,
+      };
+    }
+    if (normTarget === "cloud-run") {
+      return {
+        command: "gcloud",
+        args: [
+          "run",
+          "deploy",
+          projectName,
+          "--source",
+          ".",
+          "--port",
+          String(port),
+          "--allow-unauthenticated",
+        ],
+        defaultEndpoint: `https://${projectName}-run.a.run.app/mcp`,
+      };
+    }
+    if (normTarget === "docker") {
+      return {
+        command: "docker",
+        args: ["build", "-t", `${projectName}:latest`, "."],
+        defaultEndpoint: `http://127.0.0.1:${port}/mcp`,
+      };
+    }
+    if (normTarget === "aws-lambda") {
+      return {
+        command: "serverless",
+        args: ["deploy"],
+        defaultEndpoint: `https://${projectName}.execute-api.us-east-1.amazonaws.com/mcp`,
+      };
+    }
+    if (normTarget === "railway") {
+      return {
+        command: "railway",
+        args: ["up"],
+        defaultEndpoint: `https://${projectName}.up.railway.app/mcp`,
+      };
+    }
+    throw new Error(
+      `Unsupported deployment target '${options.target}'. Valid targets: cloudflare-workers, cloud-run, docker, aws-lambda, flyio, railway.`,
+    );
+  }
+
+  public static executeDeployment(options: DeployExecuteOptions): DeployExecuteResult {
+    const generated = McpServerDeployer.generateDeployment(options);
+    const targetDir = resolve(options.outputDir || options.serverDir || ".");
+    const projectName = options.serverName || options.projectName || "mcp-server";
+    const { command, args, defaultEndpoint } = McpServerDeployer.resolveDeployCommand(options);
+    const fullCommand = `${command} ${args.join(" ")}`.trim();
+
+    const buildClientConfig = (endpointUrl: string): Record<string, unknown> => ({
+      mcpServers: {
+        [projectName]: {
+          url: endpointUrl,
+        },
+      },
+    });
+
+    if (!options.execute || options.dryRun) {
+      return {
+        ...generated,
+        executed: false,
+        deployCommand: command,
+        deployArgs: args,
+        liveEndpointUrl: defaultEndpoint,
+        clientConfig: buildClientConfig(defaultEndpoint),
+      };
+    }
+
+    const runner =
+      options.commandRunner ||
+      ((cmd: string, cmdArgs: string[], cwd: string) => {
+        const res = spawnSync(cmd, cmdArgs, {
+          cwd,
+          encoding: "utf8",
+          timeout: 180_000,
+          shell: process.platform === "win32",
+        });
+        return {
+          status: res.status,
+          stdout: res.stdout || "",
+          stderr: res.stderr || "",
+          error: res.error,
+        };
+      });
+
+    const execRes = runner(command, args, targetDir);
+    const combinedOutput = `${execRes.stdout}\n${execRes.stderr}`;
+    const urlMatch = combinedOutput.match(/https?:\/\/[^\s"'<>]+/);
+    const liveEndpointUrl = urlMatch ? urlMatch[0].replace(/[.,;)]+$/, "") : defaultEndpoint;
+
+    if (execRes.error || execRes.status !== 0) {
+      return {
+        ...generated,
+        success: false,
+        executed: true,
+        deployCommand: command,
+        deployArgs: args,
+        stdout: execRes.stdout,
+        stderr: execRes.stderr,
+        executeError:
+          execRes.error?.message ||
+          `Command '${fullCommand}' exited with status ${execRes.status ?? 1}`,
+      };
+    }
+
+    return {
+      ...generated,
+      success: true,
+      executed: true,
+      deployCommand: command,
+      deployArgs: args,
+      liveEndpointUrl,
+      clientConfig: buildClientConfig(liveEndpointUrl),
+      stdout: execRes.stdout,
+      stderr: execRes.stderr,
     };
   }
 }
