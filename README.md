@@ -30,10 +30,11 @@
 npx -y @ritualdev-lab/mcp-builder-kit demo
 npx -y @ritualdev-lab/mcp-builder-kit benchmark --sample --markdown
 
-# 1-command OpenAPI-to-MCP conversion + minimal generated mcp.json config
-npx -y @ritualdev-lab/mcp-builder-kit from-openapi ./openapi.json --lang typescript
-# Expected output:
-# ✓ Parsed OpenAPI spec -> generated src/server.ts, Zod schemas & mcp.json
+# 1-command OpenAPI-to-MCP project with monetization, DevPulse telemetry, fuzzing & deploy
+npx -y @ritualdev-lab/mcp-builder-kit from-openapi ./openapi.json --with-monetize --with-devpulse
+npx -y @ritualdev-lab/mcp-builder-kit audit --fix
+npx -y @ritualdev-lab/mcp-builder-kit inspect "node dist/index.js" --fuzz --ci
+npx -y @ritualdev-lab/mcp-builder-kit deploy --target cloudflare-workers --execute
 ```
 
 <p align="center">

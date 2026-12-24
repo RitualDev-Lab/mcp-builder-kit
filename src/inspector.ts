@@ -1,5 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import type {
+  FuzzToolResult,
   McpDiscoveredResource,
   McpDiscoveredTool,
   McpInspectionReport,
@@ -128,9 +129,64 @@ export class McpServerInspector {
   }
 
   /**
-   * Runs the full automated conformance inspection suite against the server
+   * Generates deterministic valid and boundary JSON payloads from a tool's JSON inputSchema.
    */
-  public async inspect(): Promise<McpInspectionReport> {
+  public static buildFuzzPayloads(tool: McpDiscoveredTool): {
+    validPayload: Record<string, unknown>;
+    boundaryPayload: Record<string, unknown>;
+  } {
+    const schema = tool.inputSchema;
+    const props = (schema?.properties || {}) as Record<string, Record<string, unknown>>;
+    const requiredList = Array.isArray(schema?.required) ? schema.required : [];
+    const validPayload: Record<string, unknown> = {};
+    const boundaryPayload: Record<string, unknown> = {};
+
+    for (const [key, propDef] of Object.entries(props)) {
+      const def = propDef && typeof propDef === "object" ? propDef : {};
+      const type = String(def.type || "string").toLowerCase();
+      if (Array.isArray(def.enum) && def.enum.length > 0) {
+        validPayload[key] = def.enum[0];
+        boundaryPayload[key] = "__invalid_fuzz_enum__";
+        continue;
+      }
+
+      if (type === "number" || type === "integer") {
+        const minVal = typeof def.minimum === "number" ? def.minimum : 1;
+        validPayload[key] = def.default !== undefined ? def.default : minVal;
+        boundaryPayload[key] = -1;
+      } else if (type === "boolean") {
+        validPayload[key] = def.default !== undefined ? def.default : true;
+        boundaryPayload[key] = false;
+      } else if (type === "array") {
+        validPayload[key] = ["fuzz_item"];
+        boundaryPayload[key] = [];
+      } else if (type === "object") {
+        validPayload[key] = {};
+        boundaryPayload[key] = {};
+      } else {
+        const fmt = String(def.format || "").toLowerCase();
+        if (fmt === "email") validPayload[key] = "fuzz@example.com";
+        else if (fmt === "uri" || fmt === "url") validPayload[key] = "https://example.com";
+        else if (fmt === "uuid") validPayload[key] = "00000000-0000-4000-8000-000000000000";
+        else if (fmt === "date-time") validPayload[key] = "2026-01-01T00:00:00Z";
+        else validPayload[key] = def.default !== undefined ? def.default : `fuzz_${key}`;
+
+        boundaryPayload[key] = "";
+      }
+    }
+
+    // If tool defines required fields, test missing required fields as boundary probe
+    if (requiredList.length > 0) {
+      return { validPayload, boundaryPayload: {} };
+    }
+
+    return { validPayload, boundaryPayload };
+  }
+
+  /**
+   * Runs the full automated conformance inspection suite against the server (optionally executing fuzz calls)
+   */
+  public async inspect(options: { fuzz?: boolean } = {}): Promise<McpInspectionReport> {
     const startTime = Date.now();
     await this.connect();
 
@@ -139,6 +195,7 @@ export class McpServerInspector {
     const capabilities = { tools: false, resources: false, prompts: false };
     const discoveredTools: McpDiscoveredTool[] = [];
     const discoveredResources: McpDiscoveredResource[] = [];
+    let fuzzResults: FuzzToolResult[] | undefined;
     let protocolVersion = "unknown";
 
     try {
@@ -279,6 +336,73 @@ export class McpServerInspector {
           details: "Subprocess threw structured exception on unknown tool",
         });
       }
+
+      // 5. Schema-Guided Live Tool Fuzzing (--fuzz)
+      if (options.fuzz) {
+        fuzzResults = [];
+        for (const tool of discoveredTools) {
+          const fuzzStart = Date.now();
+          const { validPayload, boundaryPayload } = McpServerInspector.buildFuzzPayloads(tool);
+          let validCasePassed = false;
+          let boundaryCaseHandled = false;
+          let validOutputPreview: string | undefined;
+          let errorText: string | undefined;
+
+          try {
+            const validRes = await this.sendRequest("tools/call", {
+              name: tool.name,
+              arguments: validPayload,
+            });
+            const validResultObj = validRes.result as
+              | { content?: Array<{ type?: string; text?: string }>; isError?: boolean }
+              | undefined;
+            if (!validRes.error && validResultObj && Array.isArray(validResultObj.content)) {
+              validCasePassed = true;
+              const firstText = validResultObj.content.find((b) => typeof b.text === "string")?.text;
+              validOutputPreview = firstText ? firstText.slice(0, 120) : "(ok)";
+            } else if (validRes.error) {
+              errorText = validRes.error.message;
+            }
+          } catch (err) {
+            errorText = err instanceof Error ? err.message : String(err);
+          }
+
+          try {
+            const boundaryRes = await this.sendRequest("tools/call", {
+              name: tool.name,
+              arguments: boundaryPayload,
+            });
+            if (boundaryRes.error || boundaryRes.result !== undefined) {
+              boundaryCaseHandled = true;
+            }
+          } catch {
+            boundaryCaseHandled = false;
+          }
+
+          fuzzResults.push({
+            toolName: tool.name,
+            validCasePassed,
+            boundaryCaseHandled,
+            latencyMs: Math.max(1, Date.now() - fuzzStart),
+            validPayload,
+            boundaryPayload,
+            ...(validOutputPreview ? { validOutputPreview } : {}),
+            ...(errorText ? { error: errorText } : {}),
+          });
+        }
+
+        const passedCount = fuzzResults.filter(
+          (f) => f.validCasePassed && f.boundaryCaseHandled,
+        ).length;
+        conformanceChecks.push({
+          name: "Schema-Guided Tool Fuzzing ('tools/call')",
+          passed: fuzzResults.length === 0 || passedCount === fuzzResults.length,
+          details:
+            fuzzResults.length === 0
+              ? "No tools advertised to fuzz"
+              : `${passedCount}/${fuzzResults.length} tools passed valid + boundary schema probes`,
+        });
+      }
     } finally {
       this.close();
     }
@@ -293,6 +417,7 @@ export class McpServerInspector {
       discoveredTools,
       discoveredResources,
       conformanceChecks,
+      ...(fuzzResults ? { fuzzResults } : {}),
       latencyMs,
     };
   }
